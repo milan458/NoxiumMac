@@ -27,14 +27,14 @@ enum LivePhotos {
 
     private static func type(_ url: URL) -> UTType? { UTType(filenameExtension: url.pathExtension) }
 
-    private static func identifier(ofPicture url: URL) -> String? {
+    static func identifier(ofPicture url: URL) -> String? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let apple = properties[kCGImagePropertyMakerAppleDictionary] as? [String: Any] else { return nil }
         return apple["17"] as? String
     }
 
-    private static func identifier(ofVideo url: URL) async -> String? {
+    static func identifier(ofVideo url: URL) async -> String? {
         guard let metadata = try? await AVURLAsset(url: url).load(.metadata),
               let item = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .quickTimeMetadataContentIdentifier).first else { return nil }
         return try? await item.load(.stringValue)

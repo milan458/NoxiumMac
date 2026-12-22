@@ -363,6 +363,10 @@ final class AppFlowTests: XCTestCase {
         try await makeMovie(source.appendingPathComponent("IMG_2.MOV"), liveID: "CCCC-3333")
         try (one as NSURL).setResourceValue(["Red"], forKey: .tagNamesKey)
 
+        XCTAssertEqual(LivePhotos.identifier(ofPicture: one), "AAAA-1111", "\(CGImageSourceCopyPropertiesAtIndex(CGImageSourceCreateWithURL(one as CFURL, nil)!, 0, nil)!)")
+        let videoID = await LivePhotos.identifier(ofVideo: oneVideo)
+        let metadata = try await AVURLAsset(url: oneVideo).load(.metadata)
+        XCTAssertEqual(videoID, "AAAA-1111", "\(metadata)")
         library.add([source])
         try await wait("the import", seconds: 60) { library.sheet == .imported }
         XCTAssertEqual(library.imported.compactMap(\.problem), [])

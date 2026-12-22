@@ -30,11 +30,13 @@ jobs:
         if: success() || failure()
         run: swift test --package-path Packages/NoxiumKit --parallel
       - name: Test build
+        id: dmg
         if: success() || failure()
         run: scripts/test-build.sh
         env:
           BUILD_NUMBER: ${{ github.run_number }}
       - name: Update from one build to the next
+        if: always() && steps.dmg.outcome == 'success'
         run: scripts/update-test.sh
       - name: Small screenshots in the log
         if: always()
