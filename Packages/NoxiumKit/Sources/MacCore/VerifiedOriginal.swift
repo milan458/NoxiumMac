@@ -45,9 +45,19 @@ public struct VerifiedOriginal: Sendable {
     private let fingerprint: FileFingerprint
 
     public static func check(_ url: URL, against frame: Frame, in session: VaultSession) throws -> VerifiedOriginal {
+        try check(url, against: session.reader(for: frame), frame)
+    }
+
+    /// The same check for the video half of a Live Photo.
+    public static func checkVideo(_ url: URL, against frame: Frame, in session: VaultSession) throws -> VerifiedOriginal {
+        guard let reader = try session.pairedReader(for: frame) else { throw OriginalError.doesNotMatch }
+        return try check(url, against: reader, frame)
+    }
+
+    private static func check(_ url: URL, against reader: ChunkedReader, _ frame: Frame) throws -> VerifiedOriginal {
         let before = try FileFingerprint(url)
         let original = try digest(ofFileAt: url)
-        let stored = try digest(of: session.reader(for: frame))
+        let stored = try digest(of: reader)
         guard original == stored else { throw OriginalError.doesNotMatch }
         guard try FileFingerprint(url) == before else { throw OriginalError.changedSinceCheck }
         return VerifiedOriginal(url: url, frameId: frame.id, fingerprint: before)

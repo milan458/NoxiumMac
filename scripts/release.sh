@@ -4,11 +4,14 @@
 # Needs a "Developer ID Application" identity in the keychain, plus:
 #   PROFILE_PATH    the Developer ID provisioning profile for com.milansharma.noxium.mac
 #   NOTARY_KEY_PATH (.p8), NOTARY_KEY_ID, NOTARY_ISSUER_ID   an App Store Connect API key
+#   UPDATE_KEY_PATH   the private update key (docs/SIGNING.md)
+#   UPDATE_URL        where Noxium.dmg will be downloaded from
+# Also writes build/appcast.xml, the signed update feed.
 # Optional: VERSION, BUILD_NUMBER.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-: "${PROFILE_PATH:?}" "${NOTARY_KEY_PATH:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER_ID:?}"
+: "${PROFILE_PATH:?}" "${NOTARY_KEY_PATH:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER_ID:?}" "${UPDATE_KEY_PATH:?}" "${UPDATE_URL:?}"
 VERSION="${VERSION:-0.1.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 TEAM="6DJM927Z95"
@@ -35,12 +38,17 @@ for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Dev
     cp "$PROFILE_PATH" "$dir/$PROFILE_UUID.provisionprofile"
 done
 
+UPDATE_PUBLIC_KEY="$(swift scripts/update-public-key.swift "$UPDATE_KEY_PATH")"
 scripts/make-project.sh
 xcodebuild archive -project Noxium.xcodeproj -scheme Noxium -configuration Release \
     -destination 'generic/platform=macOS' -archivePath "$WORK/Noxium.xcarchive" \
-    -onlyUsePackageVersionsFromResolvedFile \
+    -derivedDataPath build/derived -onlyUsePackageVersionsFromResolvedFile NOXIUM_UPDATE_KEY="$UPDATE_PUBLIC_KEY" \
     NOXIUM_PROFILE="$PROFILE_NAME" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 ditto "$WORK/Noxium.xcarchive/Products/Applications/Noxium.app" "$APP"
+
+# Xcode signs Sparkle but not the helpers inside it, and Apple won't notarise those. Sign it all again.
+codesign -d --entitlements - --xml "$APP" > "$WORK/entitlements.plist"
+scripts/sign-app.sh "$APP" "Developer ID Application" "$WORK/entitlements.plist" --timestamp
 
 # What was really signed, read back from the app.
 codesign --verify --strict --deep --verbose=2 "$APP"
@@ -49,6 +57,9 @@ codesign -d --entitlements - --xml "$APP" > "$WORK/entitlements.plist"
 [[ "$(plist "$WORK/entitlements.plist" keychain-access-groups:0)" == "$TEAM.$BUNDLE_ID" ]] || fail "keychain access group missing: Touch ID would fail"
 [[ "$(plist "$WORK/entitlements.plist" com.apple.security.app-sandbox)" == "true" ]] || fail "the sandbox is off"
 [[ "$(plist "$WORK/entitlements.plist" com.apple.security.get-task-allow)" != "true" ]] || fail "debugging is allowed"
+[[ "$(plist "$APP/Contents/Info.plist" SUPublicEDKey)" == "$UPDATE_PUBLIC_KEY" ]] || fail "the app has the wrong update key"
+[[ "$(plist "$APP/Contents/Info.plist" SUFeedURL)" == https://* ]] || fail "the update feed must use https"
+[[ "$(plist "$WORK/entitlements.plist" com.apple.security.cs.disable-library-validation)" != "true" ]] || fail "library validation is off"
 if grep -q "icloud\|aps-environment" "$WORK/entitlements.plist"; then fail "stage 1 must not have iCloud or push"; fi
 
 notarize() {
@@ -77,4 +88,6 @@ xcrun stapler staple "$DMG"
 
 spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 spctl --assess --type execute --verbose "$APP"
-echo "Released $DMG"
+SIGN_UPDATE="$(find build/derived/SourcePackages/artifacts -type f -name sign_update -not -path '*old_dsa*' | head -1)"
+scripts/make-feed.sh "$SIGN_UPDATE" "$UPDATE_KEY_PATH" "$DMG" "$UPDATE_URL" "$VERSION" "$BUILD_NUMBER" build/appcast.xml
+echo "Built $DMG and its update feed"

@@ -153,6 +153,11 @@ struct ItemCell: View {
                     Image(systemName: frame.kind == .video ? "video" : "photo").font(.system(size: 22)).foregroundStyle(Glass.quiet)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if frame.kind == .livePhoto {
+                    Image(systemName: "livephoto").font(.system(size: 14, weight: .medium)).foregroundStyle(Glass.text).shadow(color: .black.opacity(0.8), radius: 3).padding(10)
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if let duration = frame.meta.duration, frame.kind == .video {
                     Text(Format.length(duration)).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Glass.text)

@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeLockEvents()
         windows.show()
         model.licence.checkIfDue()
+        Updater.shared.isBusy = { [weak model] in model?.library?.importing != nil || model?.backup.isRunning == true }
+        Updater.shared.start()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -69,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Menu actions
 
+    @objc func checkForUpdates() { Updater.shared.check() }
     @objc func addFiles() { windows?.show(); model?.library?.chooseFiles() }
     @objc func exportSelection() { model?.library?.exportSelected() }
     @objc func newAlbum() { model?.library?.sheet = .prompt(.newAlbum(adding: [])) }
@@ -87,6 +90,9 @@ extension AppDelegate: NSMenuItemValidation {
         switch item.action {
         case #selector(closeWindow), #selector(showWindow), #selector(minimiseWindow):
             return true
+        case #selector(checkForUpdates):
+            item.isHidden = !Updater.shared.isAvailable
+            return Updater.shared.canCheck
         case #selector(exportSelection):
             return model?.library?.selection.isEmpty == false
         case #selector(sortItems(_:)):

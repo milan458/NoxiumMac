@@ -1,6 +1,6 @@
 name: Release
 
-# Signed and notarised Noxium.dmg, kept as a build artifact. Nothing is published.
+# Signed and notarised Noxium.dmg. With "publish" on, customers' copies are offered it as an update.
 # Secrets it needs are listed in docs/SIGNING.md.
 on:
   workflow_dispatch:
@@ -8,10 +8,16 @@ on:
       version:
         description: "Version, e.g. 0.1.0"
         required: true
-        default: "0.1.0"
+        default: "1.0.0"
+      publish:
+        description: "Publish it, so installed copies update"
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency: release
 
 jobs:
   release:
@@ -26,14 +32,16 @@ jobs:
           P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
           PROFILE: ${{ secrets.NOXIUM_MAC_PROFILE }}
           P8: ${{ secrets.NOTARY_KEY_P8 }}
+          UPDATE_KEY: ${{ secrets.UPDATE_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          for name in P12 P12_PASSWORD PROFILE P8; do
+          for name in P12 P12_PASSWORD PROFILE P8 UPDATE_KEY; do
             if [ -z "${!name}" ]; then echo "::error::A signing secret is missing ($name). See docs/SIGNING.md."; exit 1; fi
           done
           printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
           printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/noxium.provisionprofile"
           printf '%s' "$P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          printf '%s' "$UPDATE_KEY" > "$RUNNER_TEMP/update.key"
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KC_PASS="$(openssl rand -hex 24)"
           echo "::add-mask::$KC_PASS"
@@ -60,6 +68,8 @@ jobs:
           NOTARY_KEY_PATH: ${{ runner.temp }}/notary.p8
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          UPDATE_KEY_PATH: ${{ runner.temp }}/update.key
+          UPDATE_URL: https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}/Noxium.dmg
           VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
@@ -69,11 +79,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Noxium-${{ inputs.version }}-${{ github.run_number }}
-          path: build/Noxium.dmg
+          path: |
+            build/Noxium.dmg
+            build/appcast.xml
           if-no-files-found: error
+
+      - name: Publish
+        if: inputs.publish && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v$VERSION" build/Noxium.dmg build/appcast.xml --target "$GITHUB_SHA" --latest \
+            --title "Noxium $VERSION" --notes "Noxium for Mac $VERSION"
 
       - name: Clean up
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
-          rm -f "$RUNNER_TEMP"/notary.p8 "$RUNNER_TEMP"/id.p12 "$RUNNER_TEMP"/noxium.provisionprofile
+          rm -f "$RUNNER_TEMP"/notary.p8 "$RUNNER_TEMP"/update.key "$RUNNER_TEMP"/id.p12 "$RUNNER_TEMP"/noxium.provisionprofile

@@ -14,6 +14,12 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- How the sandboxed app talks to Sparkle's installer. -->
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array>
+		<string>com.milansharma.noxium.mac-spks</string>
+		<string>com.milansharma.noxium.mac-spki</string>
+	</array>
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER)</string>

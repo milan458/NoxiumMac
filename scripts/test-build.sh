@@ -2,7 +2,7 @@
 # Builds build/Noxium.dmg for trying the app before Apple signing is set up.
 #
 # It is signed only to itself, not with an Apple certificate. macOS blocks the first launch until
-# it's allowed in System Settings, and Touch ID is off. Releases for customers use release.sh.
+# it's allowed in System Settings, and Touch ID and updates are off. Releases for customers use release.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
@@ -13,8 +13,7 @@ xcodebuild build -project Noxium.xcodeproj -scheme Noxium -configuration Release
     -destination 'generic/platform=macOS' -derivedDataPath build/derived \
     -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 ditto build/derived/Build/Products/Release/Noxium.app "$APP"
-codesign --force --sign - --options runtime --entitlements Config/TestBuild.entitlements "$APP"
-codesign --verify --strict --deep --verbose=2 "$APP"
+scripts/sign-app.sh "$APP" - Config/TestBuild.entitlements
 lipo -archs "$APP/Contents/MacOS/Noxium"
 
 ln -s /Applications build/dmg/Applications

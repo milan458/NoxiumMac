@@ -34,6 +34,8 @@ jobs:
         run: scripts/test-build.sh
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+      - name: Update from one build to the next
+        run: scripts/update-test.sh
       - name: Small screenshots in the log
         if: always()
         run: |
@@ -69,4 +71,4 @@ jobs:
         run: |
           gh release create "$TAG" Noxium.dmg --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Test build ${{ github.run_number }}" \
-            --notes "For testing only. Not signed by Apple, so macOS blocks the first launch: open System Settings, then Privacy & Security, and choose Open Anyway. Touch ID is off in this build. Don't keep your only copy of anything in it."
+            --notes "For testing only. Not signed by Apple, so macOS blocks the first launch: open System Settings, then Privacy & Security, and choose Open Anyway. Touch ID and automatic updates are off in this build. Don't keep your only copy of anything in it."

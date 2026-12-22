@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import PDFKit
 import UniformTypeIdentifiers
 import VaultMedia
@@ -25,6 +26,10 @@ final class ViewerModel: ObservableObject {
     private let session: VaultSession
     private var loader: EncryptedVideoLoader?
     private var isClosed = false
+    /// A Live Photo's video while it plays.
+    @Published private(set) var liveVideo: AVPlayer?
+    private var liveLoader: EncryptedVideoLoader?
+    private var liveEnd: AnyCancellable?
 
     init(frame: Frame, session: VaultSession) {
         self.frame = frame
@@ -78,8 +83,28 @@ final class ViewerModel: ObservableObject {
         }
     }
 
+    func toggleLive() {
+        guard liveVideo == nil else { stopLive(); return }
+        guard let loader = try? session.pairedVideoLoader(for: frame) else { return }
+        let item = AVPlayerItem(asset: loader.makeAsset(id: frame.id + "-live"))
+        let player = AVPlayer(playerItem: item)
+        liveLoader = loader
+        liveVideo = player
+        liveEnd = NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: item).receive(on: RunLoop.main).sink { [weak self] _ in self?.stopLive() }
+        player.play()
+    }
+
+    private func stopLive() {
+        liveVideo?.pause()
+        liveVideo?.replaceCurrentItem(with: nil)
+        liveVideo = nil
+        liveLoader = nil
+        liveEnd = nil
+    }
+
     func close() {
         isClosed = true
+        stopLive()
         if case .player(let player) = content {
             player.pause()
             player.replaceCurrentItem(with: nil)
@@ -98,6 +123,7 @@ final class ViewerModel: ObservableObject {
     }
 
     func togglePlay() -> Bool {
+        if frame.kind == .livePhoto { toggleLive(); return true }
         guard case .player(let player) = content else { return false }
         if player.rate == 0 { player.play() } else { player.pause() }
         return true

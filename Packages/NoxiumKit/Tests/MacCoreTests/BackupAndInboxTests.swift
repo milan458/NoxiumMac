@@ -165,6 +165,42 @@ struct BackupAndInboxTests {
         #expect(inbox.waiting().isEmpty)
     }
 
+    @Test func livePhotoVideoIsCheckedAndExported() throws {
+        let env = try Env()
+        let manager = try env.manager()
+        let main = try MacVault.create(manager, pattern: env.pattern, role: .main)
+        let picture = env.root.appendingPathComponent("IMG_1.HEIC"), video = env.root.appendingPathComponent("IMG_1.mov")
+        try Data("picture".utf8).write(to: picture)
+        try Data("video".utf8).write(to: video)
+        var input = NewFrame(kind: .livePhoto, source: .file(picture), originalFilename: "IMG_1.HEIC", uti: "public.heic")
+        input.pairedVideo = video
+        let frame = try main.add(input)
+        _ = try VerifiedOriginal.checkVideo(video, against: frame, in: main)
+        #expect(throws: OriginalError.doesNotMatch) { try VerifiedOriginal.checkVideo(picture, against: frame, in: main) }
+
+        let folder = try drive(env)
+        try Data("in the way".utf8).write(to: folder.appendingPathComponent("IMG_1.mov"))
+        #expect(try Exporter.export(frame, from: main, to: folder).lastPathComponent == "IMG_1 2.HEIC")
+        #expect(try Data(contentsOf: folder.appendingPathComponent("IMG_1 2.mov")) == Data("video".utf8))
+
+        #expect(try main.damagedCount() == 0)
+        main.files.remove(vaultId: main.vaultId, ref: try #require(frame.meta.pairedFileRef))
+        #expect(try main.damagedCount() == 1)
+    }
+
+    @Test func sealingWorksAgainAfterAnEmergencyErase() throws {
+        let env = try Env()
+        let manager = try env.manager()
+        let inbox = SealedInbox(root: env.root.appendingPathComponent("inbox"))
+        _ = try inbox.privateKey(for: try MacVault.create(manager, pattern: env.pattern, role: .main))
+        let emergency = BoltPattern(drawing: [20, 21, 22, 23, 24, 19])
+        try MacVault.create(manager, pattern: emergency, role: .duress).close()
+        let left = try manager.unlock(.pattern(emergency))
+        inbox.wipe()
+        #expect(try inbox.privateKey(for: left) != nil)
+        #expect(inbox.isReady)
+    }
+
     @Test func exportNeverOverwrites() throws {
         let env = try Env()
         let manager = try env.manager()

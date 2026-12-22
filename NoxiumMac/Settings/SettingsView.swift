@@ -10,6 +10,7 @@ struct SettingsView: View {
     @ObservedObject var licence: LicenceModel
     @ObservedObject var preferences: Preferences
     @ObservedObject private var hotKeys = HotKeys.shared
+    @ObservedObject private var updater = Updater.shared
     @State private var key = ""
     @State private var touchIDProblem = ""
 
@@ -28,6 +29,7 @@ struct SettingsView: View {
                     vaultsSection
                     macSection
                     licenceSection
+                    updateSection
                     aboutSection
                 }
                 .padding(.bottom, 10)
@@ -105,14 +107,28 @@ struct SettingsView: View {
         }
     }
 
+    private var updateSection: some View {
+        section("Updates") {
+            row("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")",
+                updater.isAvailable ? "" : "This is a test build, so it doesn't update itself") {
+                if updater.isAvailable { small("Check now") { updater.check() }.disabled(!updater.canCheck) }
+            }
+            if updater.isAvailable {
+                line
+                row("Check automatically", "Once a day. Nothing about you or your vault is sent.") {
+                    Toggle("Check automatically", isOn: Binding(get: { updater.checksAutomatically }, set: { updater.checksAutomatically = $0 })).labelsHidden().toggleStyle(.switch).tint(.gray)
+                }
+            }
+        }
+    }
+
     private var aboutSection: some View {
         section("How it protects you") {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Files, names, dates and places are encrypted on this Mac with AES-256. Your pattern is never stored.")
                 Text("If you lose both the pattern and the recovery words, nobody can open the vault, including us.")
                 Text("Someone who can look closely at this Mac's disk may be able to tell that more than one vault exists. They still can't open them.")
-                Text("Noxium goes online only to check a licence.")
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").foregroundStyle(Glass.quiet)
+                Text("Noxium goes online only to check a licence and look for updates.")
             }
             .font(.system(size: 13)).foregroundStyle(Glass.text).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading).padding(16)

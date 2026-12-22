@@ -1,4 +1,5 @@
 import Foundation
+import VaultCrypto
 import VaultStore
 
 /// The free version's limits: the same as the iPhone app's.
@@ -47,22 +48,36 @@ public enum LicenceKey {
 /// Decrypting items to ordinary files.
 public enum Exporter {
     /// `name`, or "name 2" and so on, so an export never replaces a file that is already there.
-    public static func freeURL(for name: String, in folder: URL) -> URL {
+    /// `sibling` is another extension that must be free too, so a Live Photo's two files keep one name.
+    public static func freeURL(for name: String, sibling: String? = nil, in folder: URL) -> URL {
         let safe = name.components(separatedBy: CharacterSet(charactersIn: "/:\0")).joined(separator: "_")
         let base = (safe as NSString).deletingPathExtension
         let ext = (safe as NSString).pathExtension
         for number in 1... {
-            let candidate = (number == 1 ? base : "\(base) \(number)") + (ext.isEmpty ? "" : ".\(ext)")
-            let url = folder.appendingPathComponent(candidate)
-            if !FileManager.default.fileExists(atPath: url.path) { return url }
+            let candidate = folder.appendingPathComponent(number == 1 ? base : "\(base) \(number)")
+            let url = ext.isEmpty ? candidate : candidate.appendingPathExtension(ext)
+            let isTaken = [url, sibling.map(candidate.appendingPathExtension)].compactMap { $0 }.contains { FileManager.default.fileExists(atPath: $0.path) }
+            if !isTaken { return url }
         }
         fatalError("unreachable")
     }
 
     @discardableResult
     public static func export(_ frame: Frame, from session: VaultSession, to folder: URL) throws -> URL {
-        let url = freeURL(for: frame.meta.originalFilename, in: folder)
         let reader = try session.reader(for: frame)
+        let video = try session.pairedReader(for: frame)
+        let url = freeURL(for: frame.meta.originalFilename, sibling: video == nil ? nil : "mov", in: folder)
+        try write(reader, to: url)
+        if let video {
+            do { try write(video, to: url.deletingPathExtension().appendingPathExtension("mov")) } catch {
+                try? FileManager.default.removeItem(at: url)
+                throw error
+            }
+        }
+        return url
+    }
+
+    private static func write(_ reader: ChunkedReader, to url: URL) throws {
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
         do {
             let output = try FileHandle(forWritingTo: url)
@@ -72,6 +87,5 @@ public enum Exporter {
             try? FileManager.default.removeItem(at: url)
             throw error
         }
-        return url
     }
 }

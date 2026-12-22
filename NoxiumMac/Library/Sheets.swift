@@ -30,7 +30,8 @@ struct SheetView: View {
 private struct ImportedSheet: View {
     @ObservedObject var library: LibraryModel
 
-    private var added: [LibraryModel.ImportedFile] { library.imported.filter { $0.original != nil } }
+    private var added: [LibraryModel.ImportedFile] { library.imported.filter { !$0.originals.isEmpty } }
+    private var originalCount: Int { added.reduce(0) { $0 + $1.originals.count } }
     private var inICloud: [LibraryModel.ImportedFile] { added.filter(\.isInICloud) }
 
     var body: some View {
@@ -66,7 +67,7 @@ private struct ImportedSheet: View {
                     Button("Done") { library.closeSheet() }.buttonStyle(MainButton(height: 44)).keyboardShortcut(.defaultAction)
                 } else {
                     Button("Keep originals") { library.closeSheet() }.buttonStyle(QuietButton(height: 44))
-                    Button("Move \(added.count) to Trash") { library.moveOriginalsToTrash() }.buttonStyle(MainButton(height: 44))
+                    Button("Move \(originalCount) to Trash") { library.moveOriginalsToTrash() }.buttonStyle(MainButton(height: 44))
                 }
             }
             .padding(.top, 26)
@@ -84,14 +85,16 @@ private struct ImportedSheet: View {
     }
 
     private var notice: String {
-        let trash = "Time Machine may still hold older copies, and the Trash keeps files until you empty it."
+        let tagged = added.filter(\.hasTags).count
+        let tags = tagged == 0 ? "" : (tagged == 1 ? "1 of these has Finder tags" : "\(tagged) of these have Finder tags") + ", which the vault doesn't keep. "
+        let trash = tags + "Time Machine may still hold older copies, and the Trash keeps files until you empty it."
         guard let first = inICloud.first else { return trash }
         return (inICloud.count == 1 ? "\(first.name) is in iCloud Drive, so Trash removes it" : "\(inICloud.count) of these are in iCloud Drive, so Trash removes them") + " from your other devices too. " + trash
     }
 
     private func row(_ file: LibraryModel.ImportedFile) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: file.kind == .video ? "video" : file.kind == .photo ? "photo" : "doc.text").frame(width: 18)
+            Image(systemName: file.kind == .video ? "video" : file.kind == .livePhoto ? "livephoto" : file.kind == .photo ? "photo" : "doc.text").frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(file.name).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 if let problem = file.problem { Text(problem).font(.system(size: 12)).foregroundStyle(Glass.warning).lineLimit(2) }

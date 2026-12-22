@@ -33,6 +33,7 @@ enum MainMenu {
 
         _ = menu("Noxium", [
             standard("About Noxium", "orderFrontStandardAboutPanel:"),
+            own("Check for Updates…", #selector(AppDelegate.checkForUpdates)),
             .separator(),
             own("Settings…", #selector(AppDelegate.showSettings), ","),
             .separator(),

@@ -27,6 +27,9 @@ struct ViewerView: View {
         .overlay(alignment: .topTrailing) {
             VStack(alignment: .trailing, spacing: 14) {
                 HStack(spacing: 6) {
+                    if viewer.frame.kind == .livePhoto {
+                        IconButton(symbol: "livephoto", label: "Play Live Photo", isOn: viewer.liveVideo != nil) { viewer.toggleLive() }
+                    }
                     Menu { AlbumMenu(library: library, frames: [viewer.frame]) } label: { Image(systemName: "rectangle.stack").font(.system(size: 14, weight: .medium)) }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).foregroundStyle(Glass.text).frame(width: 40, height: 40).accessibilityLabel("Album").help("Album")
                     IconButton(symbol: "square.and.arrow.up", label: "Export") { library.export([viewer.frame]) }
@@ -48,6 +51,7 @@ struct ViewerView: View {
         switch viewer.content {
         case .loading: ProgressView()
         case .image(let image): Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(viewer.frame.meta.originalFilename)
+            .overlay { if let live = viewer.liveVideo { PlayerView(player: live, hasControls: false).allowsHitTesting(false) } }
         case .player(let player): PlayerView(player: player).padding(.top, 80)
         case .pdf(let document): PDFPages(document: document).padding(.top, 80)
         case .text(let text):
@@ -122,10 +126,11 @@ private struct StripCell: View {
 
 private struct PlayerView: NSViewRepresentable {
     var player: AVPlayer
+    var hasControls = true
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
         view.player = player
-        view.controlsStyle = .floating
+        view.controlsStyle = hasControls ? .floating : .none
         view.allowsPictureInPicturePlayback = false
         view.updatesNowPlayingInfoCenter = false // Never show an item's details outside the vault.
         return view

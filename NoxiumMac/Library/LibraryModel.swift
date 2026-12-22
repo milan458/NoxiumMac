@@ -71,8 +71,10 @@ final class LibraryModel: ObservableObject {
         var name: String
         var kind: ItemKind
         var size: Int
-        var original: VerifiedOriginal?
+        /// Two for a Live Photo, one for anything else, none when it wasn't added.
+        var originals: [VerifiedOriginal] = []
         var isInICloud = false
+        var hasTags = false
         var problem: String?
     }
 
@@ -346,12 +348,12 @@ final class LibraryModel: ObservableObject {
         var album: String?
         if case .album(let id) = place { album = id }
         Task {
-            let files = await Task.detached { ImportService.expand(urls) }.value
+            let files = await Task.detached { await LivePhotos.group(ImportService.expand(urls)) }.value
             var results: [ImportedFile] = []
-            for (index, url) in files.enumerated() {
+            for (index, item) in files.enumerated() {
                 guard !isClosed else { return }
                 importing = ImportProgress(number: index + 1, total: files.count, fraction: 0)
-                results.append(await importOne(url, album: album))
+                results.append(await importOne(item, album: album))
                 if index % 20 == 19 { reload() }
             }
             guard !isClosed else { return }
@@ -362,27 +364,34 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    private func importOne(_ url: URL, album: String?) async -> ImportedFile {
-        var result = ImportedFile(name: url.lastPathComponent, kind: .document, size: (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    private func importOne(_ item: LivePhotos.Item, album: String?) async -> ImportedFile {
+        let url = item.url
+        let both = [url, item.video].compactMap { $0 }
+        let size = both.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        var result = ImportedFile(name: url.lastPathComponent, kind: .document, size: size)
         let session = session
         let limits = app.licence.limits
         let report: @Sendable (Double) -> Void = { value in
             Task { @MainActor [weak self] in self?.importing?.fraction = value }
         }
         do {
-            try VerifiedOriginal.requireRegularFile(url)
-            let frame = try await ImportService.importFile(ImportSource(url: url), into: session, rollId: album, limits: limits, progress: report)
+            for file in both { try VerifiedOriginal.requireRegularFile(file) }
+            let frame = try await ImportService.importFile(ImportSource(url: url, pairedVideo: item.video), into: session, rollId: album, limits: limits, progress: report)
             result.kind = frame.kind
-            result.original = try await Task.detached(priority: .userInitiated) {
+            result.originals = try await Task.detached(priority: .userInitiated) {
                 do {
-                    return try VerifiedOriginal.check(url, against: frame, in: session)
+                    let picture = try VerifiedOriginal.check(url, against: frame, in: session)
+                    guard let video = item.video else { return [picture] }
+                    return [picture, try VerifiedOriginal.checkVideo(video, against: frame, in: session)]
                 } catch {
                     // Don't keep a copy that can't be shown to match. The original is untouched.
                     try? session.eraseNow([frame.id])
                     throw error
                 }
             }.value
-            result.isInICloud = (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) ?? false
+            let values = both.compactMap { try? $0.resourceValues(forKeys: [.isUbiquitousItemKey, .tagNamesKey]) }
+            result.isInICloud = values.contains { $0.isUbiquitousItem == true }
+            result.hasTags = values.contains { $0.tagNames?.isEmpty == false }
         } catch {
             result.problem = AppModel.text(for: error)
         }
@@ -390,16 +399,15 @@ final class LibraryModel: ObservableObject {
     }
 
     func moveOriginalsToTrash() {
-        let originals = imported.compactMap(\.original)
+        let items = imported.map(\.originals)
         closeSheet()
-        var failed = 0
-        for original in originals {
-            do {
-                try original.confirmUnchanged()
-                try FileManager.default.trashItem(at: original.url, resultingItemURL: nil)
-            } catch { failed += 1 }
+        var moved = 0
+        for originals in items {
+            // A Live Photo's two files go together or not at all if either has changed.
+            guard (try? originals.forEach { try $0.confirmUnchanged() }) != nil else { continue }
+            for original in originals where (try? FileManager.default.trashItem(at: original.url, resultingItemURL: nil)) != nil { moved += 1 }
         }
-        let moved = originals.count - failed
+        let failed = items.joined().count - moved
         say(failed == 0 ? "\(moved) moved to the Trash" : "\(moved) moved to the Trash. \(failed) couldn't be moved and were left where they are.")
     }
 
@@ -612,8 +620,8 @@ final class LibraryModel: ObservableObject {
         let session = session
         Task {
             do {
-                let damaged = try await Task.detached(priority: .userInitiated) { try session.fullCheck() }.value
-                say(damaged.isEmpty ? "Every file in this vault is intact" : "\(damaged.count) files are damaged or missing")
+                let damaged = try await Task.detached(priority: .userInitiated) { try session.damagedCount() }.value
+                say(damaged == 0 ? "Every file in this vault is intact" : "\(damaged) files are damaged or missing")
             } catch {
                 say(AppModel.text(for: error))
             }

@@ -27,12 +27,16 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 - [ ] Add a whole folder with the + button
 - [ ] Add a large video (over 1 GB): progress moves and the app stays usable
 
+- [ ] Add a Live Photo's two files (in Photos: File > Export > Export Unmodified Original): they become one item
+- [ ] Add a file with a Finder tag: the sheet says tags aren't kept
+
 ## Looking at files
 
 - [ ] Double-click a photo, video, PDF, text and Word file: each opens
 - [ ] A Word file shows a notice about a temporary copy the first time
 - [ ] The left and right arrows move between items. Esc goes back
 - [ ] Skip around in a long video
+- [ ] Open a Live Photo and press Space or the Live button: it plays. Exporting gives back both files
 - [ ] The details button shows the date, size and place
 
 ## Organising
@@ -68,6 +72,7 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 - [ ] Seal a file from the menu bar, then open the decoy: nothing hints that a file is waiting
 - [ ] **Last, on throwaway vaults only:** set an emergency pattern, lock and draw it. You get an empty vault, and the
       other patterns no longer work
+- [ ] After that, lock and seal a file from the menu bar: it's in the remaining vault when you open it
 
 ## Backup
 
@@ -88,4 +93,4 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 ## Not in this build
 
 Touch ID, buying a licence and automatic updates. The free limits apply: 150 photos and files, 10 videos, 1 decoy.
-Finder tags aren't kept, and a Live Photo is added as a separate photo and video.
+Finder tags aren't kept. A Live Photo sealed from the menu bar while locked is added as a separate photo and video.

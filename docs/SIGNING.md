@@ -17,6 +17,11 @@ on Touch ID, which macOS only allows in a build made with an Apple profile.
 | `NOTARY_KEY_ID` | Its key ID |
 | `NOTARY_ISSUER_ID` | Its issuer ID |
 | `NOXIUM_MAC_PROFILE` | The profile from step 2, base64 |
+| `UPDATE_PRIVATE_KEY` | The update key, below |
+
+To make the update key, run `openssl rand -base64 32 | tee ~/Desktop/noxium-update-key.txt | pbcopy` and paste it as
+the secret. **Move that file somewhere safe and keep it.** Without it, installed copies can't be updated. Use a new
+key for Noxium, not one from another app.
 
 To copy a file as base64: `base64 -i FILE | pbcopy`
 
@@ -33,3 +38,12 @@ Use a Mac with Touch ID that has never had Xcode, a throwaway pattern, and **cop
 - [ ] Add a fingerprint in System Settings: Touch ID no longer opens the vault, and the pattern still does
 
 If something fails, note the exact message. Touch ID errors include Apple's number, which says what went wrong.
+
+## Sending out an update
+
+Run the Release workflow from `main` with a higher version and **publish** turned on. It makes a GitHub release with
+`Noxium.dmg` and `appcast.xml`, which every installed copy checks once a day. Leave publish off to try a signed build
+first. This repo has to stay public for updates to reach people, unless the feed moves to a website.
+
+- [ ] Install a published version, publish a higher one, choose Noxium > Check for Updates: it installs and reopens
+- [ ] The vault still opens, and Touch ID still works

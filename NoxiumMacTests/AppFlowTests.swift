@@ -2,6 +2,7 @@ import AVFoundation
 import MacCore
 import PDFKit
 import SwiftUI
+import UniformTypeIdentifiers
 import VaultCrypto
 import VaultStore
 import XCTest
@@ -138,8 +139,15 @@ final class AppFlowTests: XCTestCase {
         return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
     }
 
-    private func makeMovie(_ url: URL) async throws {
+    private func makeMovie(_ url: URL, liveID: String? = nil) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        if let liveID {
+            let item = AVMutableMetadataItem()
+            item.identifier = .quickTimeMetadataContentIdentifier
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            item.value = liveID as NSString
+            writer.metadata = [item]
+        }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 360])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 360,
@@ -166,7 +174,7 @@ final class AppFlowTests: XCTestCase {
         library.add(urls)
         try await wait("the import", seconds: 60) { library.sheet == .imported }
         XCTAssertEqual(library.imported.compactMap(\.problem), [])
-        XCTAssertEqual(library.imported.compactMap(\.original).count, urls.count)
+        XCTAssertEqual(library.imported.flatMap(\.originals).count, urls.count)
     }
 
     // MARK: Tests
@@ -325,10 +333,59 @@ final class AppFlowTests: XCTestCase {
         library = try await unlock(emergency, model)
         XCTAssertEqual(library.count(.all), 0)
         XCTAssertFalse(model.backup.isSetUp)
+        try await wait("sealing to work again") { model.inbox.isReady }
         model.lock()
         try await draw(main, model)
         try await wait("the old pattern failing") { model.pad == .wrong }
         XCTAssertEqual(model.stage, .locked)
+    }
+
+    func testLivePhotosStayTogether() async throws {
+        let model = makeModel()
+        open(model)
+        _ = try await setUpVault(model)
+        let library = try XCTUnwrap(model.library)
+        let source = folder.appendingPathComponent("Live")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        func livePicture(_ name: String, id: String) throws -> URL {
+            let url = source.appendingPathComponent(name)
+            let rep = try XCTUnwrap(NSBitmapImageRep(data: picture(2, size: CGSize(width: 1280, height: 720))))
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, try XCTUnwrap(rep.cgImage), [kCGImagePropertyMakerAppleDictionary: ["17": id]] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+            return url
+        }
+        // One real pair, and two files that only share a name.
+        let one = try livePicture("IMG_1.JPG", id: "AAAA-1111")
+        let oneVideo = source.appendingPathComponent("IMG_1.MOV")
+        try await makeMovie(oneVideo, liveID: "AAAA-1111")
+        _ = try livePicture("IMG_2.JPG", id: "BBBB-2222")
+        try await makeMovie(source.appendingPathComponent("IMG_2.MOV"), liveID: "CCCC-3333")
+        try (one as NSURL).setResourceValue(["Red"], forKey: .tagNamesKey)
+
+        library.add([source])
+        try await wait("the import", seconds: 60) { library.sheet == .imported }
+        XCTAssertEqual(library.imported.compactMap(\.problem), [])
+        XCTAssertEqual(library.imported.count, 3)
+        XCTAssertEqual(library.imported.flatMap(\.originals).count, 4)
+        XCTAssertEqual(library.imported.filter(\.hasTags).map(\.name), ["IMG_1.JPG"])
+        try await shot("18-live-imported")
+        library.closeSheet()
+
+        let live = try XCTUnwrap(library.frames.first { $0.kind == .livePhoto })
+        XCTAssertEqual(live.meta.originalFilename, "IMG_1.JPG")
+        library.open(live)
+        let viewer = try XCTUnwrap(library.viewer)
+        try await wait("the picture") { if case .image = viewer.content { return true } else { return false } }
+        XCTAssertTrue(viewer.togglePlay())
+        try await wait("the Live Photo to play") { (viewer.liveVideo?.currentTime().seconds ?? 0) > 0.2 }
+        try await shot("19-live-photo")
+        try await wait("the Live Photo to finish") { viewer.liveVideo == nil }
+
+        let exported = folder.appendingPathComponent("Exported")
+        try FileManager.default.createDirectory(at: exported, withIntermediateDirectories: true)
+        try Exporter.export(live, from: library.session, to: exported)
+        XCTAssertEqual(try Data(contentsOf: exported.appendingPathComponent("IMG_1.mov")), try Data(contentsOf: oneVideo))
     }
 
     /// Only for looking at: the pad with a pattern on it, and the menu bar panel.

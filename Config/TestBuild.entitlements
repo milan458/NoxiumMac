@@ -4,11 +4,20 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
+	<!-- Only here: Apple certificates are what normally let the app load its updater. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- How the sandboxed app talks to Sparkle's installer. -->
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array>
+		<string>com.milansharma.noxium.mac-spks</string>
+		<string>com.milansharma.noxium.mac-spki</string>
+	</array>
 </dict>
 </plist>
