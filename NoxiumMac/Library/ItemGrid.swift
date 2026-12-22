@@ -10,8 +10,10 @@ struct ItemGrid: View {
     var body: some View {
         if library.visible.isEmpty { empty } else {
             GeometryReader { space in
-                let columns = max(2, Int((space.size.width + gap) / 230))
-                let width = (space.size.width - gap * CGFloat(columns - 1)) / CGFloat(columns)
+                // A scroll bar that is always shown, as with a mouse, takes room of its own.
+                let room = space.size.width - (NSScroller.preferredScrollerStyle == .legacy ? 17 : 0)
+                let columns = max(2, Int((room + gap) / 230))
+                let width = (room - gap * CGFloat(columns - 1)) / CGFloat(columns)
                 let lead = leadCount(columns)
                 ScrollViewReader { scroller in
                     ScrollView {
@@ -21,6 +23,7 @@ struct ItemGrid: View {
                                 ForEach(library.visible.dropFirst(lead)) { cell($0).frame(width: width, height: row) }
                             }
                         }
+                        .frame(width: room)
                         .padding(.bottom, 80)
                     }
                     .scrollIndicators(.automatic)

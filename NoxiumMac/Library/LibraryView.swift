@@ -168,6 +168,7 @@ private struct TopBar: View {
                         .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
                     }
                 }
+                .fixedSize()
                 .padding(3).background(Capsule().fill(.black.opacity(0.34)))
             }
             HStack(spacing: 10) {
@@ -175,12 +176,12 @@ private struct TopBar: View {
                 TextField("Search vault", text: $library.search).textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Glass.text).focused($searchFocused)
                 Text("⌘K").font(.system(size: 12)).foregroundStyle(Glass.quiet).accessibilityHidden(true)
             }
-            .padding(.horizontal, 15).frame(width: 220, height: 40)
+            .padding(.horizontal, 15).frame(minWidth: 130, idealWidth: 220, maxWidth: 220).frame(height: 40)
             .background(Capsule().fill(.white.opacity(0.10))).overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
             Button { library.chooseFiles() } label: { Image(systemName: "plus").font(.system(size: 14, weight: .medium)) }
                 .buttonStyle(QuietButton(height: 40, isCompact: true)).accessibilityLabel("Add files").help("Add files")
                 .disabled(library.importing != nil)
-            Button { model.lock() } label: { Label("Lock", systemImage: "lock") }.buttonStyle(QuietButton(height: 40, isCompact: true)).help("Lock (⌘L)")
+            Button { model.lock() } label: { Label("Lock", systemImage: "lock") }.buttonStyle(QuietButton(height: 40, isCompact: true)).fixedSize().help("Lock (⌘L)")
         }
         .frame(height: 54)
         .onChange(of: library.isSearching) { _, new in searchFocused = new }

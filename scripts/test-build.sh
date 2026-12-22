@@ -23,7 +23,7 @@ hdiutil create -volname Noxium -srcfolder build/dmg -ov -format UDZO build/Noxiu
 # Open it from the disk image, as a person would, and make sure it stays open in its sandbox.
 MOUNT="$(mktemp -d)"
 hdiutil attach build/Noxium.dmg -mountpoint "$MOUNT" -nobrowse -readonly
-open "$MOUNT/Noxium.app"
+open "$MOUNT/Noxium.app" --args -hidesFromCapture NO
 sleep 8
 mkdir -p build/shots
 screencapture -x build/shots/20-from-disk-image.png || true

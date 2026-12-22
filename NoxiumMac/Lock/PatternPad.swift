@@ -8,12 +8,19 @@ struct PatternPad: View {
     var isEnabled = true
     var onFinish: (BoltPattern) -> Void
 
-    @State private var pattern = BoltPattern()
+    @State private var pattern: BoltPattern
     @State private var pointer: CGPoint?
     @State private var cursor: Int?
     @State private var shake: CGFloat = 0
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(state: AppModel.PadState, isEnabled: Bool = true, showing pattern: BoltPattern = BoltPattern(), onFinish: @escaping (BoltPattern) -> Void) {
+        self.state = state
+        self.isEnabled = isEnabled
+        self.onFinish = onFinish
+        _pattern = State(initialValue: pattern)
+    }
 
     static let side: CGFloat = 390
     private let spacing: CGFloat = 80

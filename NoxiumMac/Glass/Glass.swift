@@ -8,6 +8,9 @@ extension Color {
 }
 
 enum Glass {
+    /// For screenshots on test Macs, which run with Reduce Transparency on.
+    static var alwaysClear = false
+
     static let text = Color(hex: 0xF5F5F7)
     static let quiet = Color(hex: 0xB9B9C0)
     static let warning = Color(hex: 0xFFC266)
@@ -67,7 +70,7 @@ struct GlassSurface: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var isSolid: Bool { reduceTransparency || contrast == .increased }
+    private var isSolid: Bool { !Glass.alwaysClear && (reduceTransparency || contrast == .increased) }
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)

@@ -10,8 +10,9 @@ final class Preferences: ObservableObject {
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        defaults.register(defaults: ["hidesFromCapture": true])
         lockKey = defaults.string(forKey: "lockKey") ?? "L"
-        hidesFromCapture = defaults.object(forKey: "hidesFromCapture") as? Bool ?? true
+        hidesFromCapture = defaults.bool(forKey: "hidesFromCapture")
     }
 
     var hotKeys: [HotKeys.Key: String] { [.lock: lockKey, .sealCopied: "V", .quickOpen: "Space"] }

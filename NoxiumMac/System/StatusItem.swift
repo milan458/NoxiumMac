@@ -39,7 +39,7 @@ final class StatusItemController: ObservableObject {
 
     private func toggle() { if panel.isVisible { close() } else { open() } }
 
-    private func open() {
+    func open() {
         guard !panel.isVisible, let frame = item.button?.window?.frame else { return }
         note = nil
         let screen = NSScreen.screens.first { $0.frame.intersects(frame) } ?? NSScreen.main

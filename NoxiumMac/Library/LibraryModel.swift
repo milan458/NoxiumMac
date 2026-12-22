@@ -79,7 +79,7 @@ final class LibraryModel: ObservableObject {
     struct ImportProgress: Equatable { var number: Int; var total: Int; var fraction: Double }
 
     let session: VaultSession
-    unowned let app: AppModel
+    let app: AppModel
     /// The session only borrows its manager, so this keeps it alive while any work here is running.
     private let manager: VaultManager?
     let thumbnails: ThumbnailCache

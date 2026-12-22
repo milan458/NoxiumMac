@@ -1,6 +1,7 @@
 import AVFoundation
 import MacCore
 import PDFKit
+import SwiftUI
 import VaultCrypto
 import VaultStore
 import XCTest
@@ -13,6 +14,7 @@ final class AppFlowTests: XCTestCase {
     private var folder: URL!
     private var defaults: UserDefaults!
     private var windows: WindowController?
+    private var backdrop: NSWindow?
     private let suite = "noxium-tests"
 
     private let main = BoltPattern(drawing: [16, 11, 6, 12, 18, 13, 8])
@@ -29,6 +31,7 @@ final class AppFlowTests: XCTestCase {
 
     override func tearDown() async throws {
         windows?.window.orderOut(nil)
+        backdrop?.orderOut(nil)
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -38,6 +41,14 @@ final class AppFlowTests: XCTestCase {
 
     private func open(_ model: AppModel) {
         model.preferences.hidesFromCapture = false
+        Glass.alwaysClear = true
+        // Something colourful behind the glass.
+        let screen = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1024, height: 768)
+        let wall = NSWindow(contentRect: screen, styleMask: .borderless, backing: .buffered, defer: false)
+        wall.isReleasedWhenClosed = false
+        wall.contentView = NSHostingView(rootView: LinearGradient(colors: [.blue, .teal, .orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
+        wall.orderFront(nil)
+        backdrop = wall
         windows = WindowController(model: model)
         windows?.show()
     }
@@ -318,6 +329,29 @@ final class AppFlowTests: XCTestCase {
         try await draw(main, model)
         try await wait("the old pattern failing") { model.pad == .wrong }
         XCTAssertEqual(model.stage, .locked)
+    }
+
+    /// Only for looking at: the pad with a pattern on it, and the menu bar panel.
+    func testPadAndPanel() async throws {
+        let model = makeModel()
+        open(model)
+        windows?.window.orderOut(nil)
+        let pads = NSWindow(contentRect: NSRect(x: 40, y: 150, width: 960, height: 480), styleMask: .borderless, backing: .buffered, defer: false)
+        pads.isReleasedWhenClosed = false
+        pads.backgroundColor = .black
+        pads.contentView = NSHostingView(rootView: HStack(spacing: 60) {
+            PatternPad(state: .idle, showing: self.main) { _ in }
+            PatternPad(state: .wrong, showing: self.main) { _ in }
+        }.frame(width: 960, height: 480))
+        pads.orderFront(nil)
+        try await shot("16-pads")
+        pads.orderOut(nil)
+        let status = StatusItemController(model: model) {}
+        status.open()
+        try await shot("17-menu-bar")
+        status.sealCopied()
+        try await wait("an answer without a vault") { status.note != nil }
+        status.close()
     }
 
     func testFreeLimits() async throws {

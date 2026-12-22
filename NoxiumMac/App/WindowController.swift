@@ -79,7 +79,7 @@ final class WindowController {
         let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         size.width = min(size.width, screen.width - 20)
         size.height = min(size.height, screen.height - 20)
-        window.contentMinSize = stage == .open ? CGSize(width: min(900, size.width), height: min(560, size.height)) : size
+        window.contentMinSize = stage == .open ? CGSize(width: min(1000, size.width), height: min(560, size.height)) : size
         window.contentMaxSize = stage == .open ? CGSize(width: 10_000, height: 10_000) : size
         let centre = window.isVisible ? CGPoint(x: window.frame.midX, y: window.frame.midY) : CGPoint(x: screen.midX, y: screen.midY)
         var frame = NSRect(x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height)
