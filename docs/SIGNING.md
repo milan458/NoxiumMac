@@ -7,8 +7,7 @@ on Touch ID, which macOS only allows in a build made with an Apple profile.
    Bundle ID, explicit: `com.milansharma.noxium.mac`. Leave iCloud and Push off.
 2. **Make the profile.** Profiles > + > Distribution > Developer ID, for that App ID and your existing Developer ID
    Application certificate. Download it.
-3. **Add the secrets.** This repo > Settings > Secrets and variables > Actions. The first five have the same values
-   as in `xmas-mac`; GitHub doesn't show saved values, so use the original files.
+3. **Add the secrets.** This repo > Settings > Secrets and variables > Actions. GitHub doesn't show saved values, so use the original files.
 
 | Secret | Value |
 | --- | --- |
