@@ -348,6 +348,9 @@ final class AppFlowTests: XCTestCase {
         pads.orderOut(nil)
         let status = StatusItemController(model: model) {}
         status.open()
+        XCTAssertTrue(status.panel.isVisible)
+        let screen = try XCTUnwrap(NSScreen.main)
+        XCTAssertTrue(screen.frame.contains(status.panel.frame), "The panel is at \(status.panel.frame)")
         try await shot("17-menu-bar")
         status.sealCopied()
         try await wait("an answer without a vault") { status.note != nil }

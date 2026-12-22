@@ -11,7 +11,7 @@ final class StatusItemController: ObservableObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let model: AppModel
     private let openWindow: () -> Void
-    private let panel: PanelWindow
+    let panel: PanelWindow
     private var outsideClicks: Any?
 
     init(model: AppModel, openWindow: @escaping () -> Void) {
@@ -40,12 +40,16 @@ final class StatusItemController: ObservableObject {
     private func toggle() { if panel.isVisible { close() } else { open() } }
 
     func open() {
-        guard !panel.isVisible, let frame = item.button?.window?.frame else { return }
+        guard !panel.isVisible else { return }
         note = nil
-        let screen = NSScreen.screens.first { $0.frame.intersects(frame) } ?? NSScreen.main
-        let right = (screen?.visibleFrame.maxX ?? frame.maxX) - 10
-        let x = min(frame.midX - panel.frame.width / 2, right - panel.frame.width)
-        panel.setFrameTopLeftPoint(NSPoint(x: x, y: frame.minY - 6))
+        // Under the icon, or in the top right corner when macOS hasn't placed the icon or hides it.
+        let icon = item.button?.window?.frame ?? .zero
+        let screen = NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.main
+        let area = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1024, height: 740)
+        let isPlaced = icon.midY >= area.maxY - 5
+        let middle = isPlaced ? icon.midX : area.maxX
+        let x = max(area.minX + 10, min(middle - panel.frame.width / 2, area.maxX - 10 - panel.frame.width))
+        panel.setFrameTopLeftPoint(NSPoint(x: x, y: area.maxY - 6))
         panel.makeKeyAndOrderFront(nil)
         outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp]) { [weak self] _ in
             // On mouse up, so a drag from Finder can still reach the panel.

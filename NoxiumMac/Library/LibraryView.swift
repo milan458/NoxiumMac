@@ -176,7 +176,7 @@ private struct TopBar: View {
                 TextField("Search vault", text: $library.search).textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Glass.text).focused($searchFocused)
                 Text("⌘K").font(.system(size: 12)).foregroundStyle(Glass.quiet).accessibilityHidden(true)
             }
-            .padding(.horizontal, 15).frame(minWidth: 130, idealWidth: 220, maxWidth: 220).frame(height: 40)
+            .padding(.horizontal, 15).frame(minWidth: 155, idealWidth: 220, maxWidth: 220).frame(height: 40)
             .background(Capsule().fill(.white.opacity(0.10))).overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
             Button { library.chooseFiles() } label: { Image(systemName: "plus").font(.system(size: 14, weight: .medium)) }
                 .buttonStyle(QuietButton(height: 40, isCompact: true)).accessibilityLabel("Add files").help("Add files")
