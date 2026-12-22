@@ -362,6 +362,8 @@ final class AppFlowTests: XCTestCase {
         _ = try livePicture("IMG_2.JPG", id: "0D9A7E34-81C6-4F2B-B5D3-7A1E6C4F9B22")
         try await makeMovie(source.appendingPathComponent("IMG_2.MOV"), liveID: "B47C2F60-5E19-4D83-A7F2-9C3D1E8B6A33")
         try (one as NSURL).setResourceValue(["Red"], forKey: .tagNamesKey)
+        XCTAssertTrue(FinderTags.has(one))
+        XCTAssertFalse(FinderTags.has(oneVideo))
 
         XCTAssertEqual(LivePhotos.identifier(ofPicture: one), "6F2B1C9E-3D47-4A58-9E10-2C7B5D8F0A11")
         let videoID = await LivePhotos.identifier(ofVideo: oneVideo)

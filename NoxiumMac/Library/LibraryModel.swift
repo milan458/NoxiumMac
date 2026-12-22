@@ -389,9 +389,8 @@ final class LibraryModel: ObservableObject {
                     throw error
                 }
             }.value
-            let values = both.compactMap { try? $0.resourceValues(forKeys: [.isUbiquitousItemKey, .tagNamesKey]) }
-            result.isInICloud = values.contains { $0.isUbiquitousItem == true }
-            result.hasTags = values.contains { $0.tagNames?.isEmpty == false }
+            result.isInICloud = both.contains { (try? $0.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true }
+            result.hasTags = both.contains(where: FinderTags.has)
         } catch {
             result.problem = AppModel.text(for: error)
         }
