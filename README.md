@@ -1,5 +1,9 @@
 # Noxium for Mac
 
-A standalone, encrypted vault for photos, videos and files on macOS 14 or later. Private.
+An encrypted vault for photos, videos and files, for macOS 14 or later. A pattern opens it.
 
-Status: phase 0, a plain test build. See `docs/PHASE-0.md`.
+- Test builds: the Releases page. They aren't signed by Apple yet, so macOS asks before the first launch.
+- What to check in one: [docs/TESTING.md](docs/TESTING.md)
+- Signing a build for customers: [docs/SIGNING.md](docs/SIGNING.md)
+
+All rights reserved.

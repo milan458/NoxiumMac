@@ -2,248 +2,366 @@ import AppKit
 import CryptoKit
 import MacCore
 import VaultCrypto
-import VaultMedia
 import VaultStore
 
-/// State for the phase 0 test window.
+/// Setup, locking and unlocking. What happens inside an open vault is in `LibraryModel`.
 @MainActor
 final class AppModel: ObservableObject {
-    enum Screen: Equatable {
-        case create
-        case confirm(BoltPattern)
+    enum Stage: Equatable {
+        case welcome
+        case newPattern
+        case confirmPattern(BoltPattern)
+        case words(String)
+        case checkWords(String)
+        case chooseBackup
+        case restore
         case locked
         case open
         case broken(String)
     }
 
-    @Published private(set) var screen: Screen = .locked
-    @Published private(set) var frames: [Frame] = []
+    enum PadState { case idle, wrong, right }
+
+    @Published private(set) var stage: Stage = .locked
+    @Published private(set) var pad: PadState = .idle
     @Published private(set) var isBusy = false
-    @Published private(set) var hasTouchIDKey = false
+    @Published private(set) var progress: Double?
     @Published var message = ""
-    @Published var asksAboutTrash = false
-    /// Originals whose vault copy matched, waiting for the Trash question.
-    @Published private(set) var verified: [VerifiedOriginal] = []
+    @Published private(set) var lockedUntil: Date?
+    @Published private(set) var library: LibraryModel?
+    @Published private(set) var hasTouchIDKey = false
 
-    private var manager: VaultManager?
-    private var session: VaultSession?
-    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    let preferences: Preferences
+    let licence: LicenceModel
+    let backup: BackupModel
+    let inbox: SealedInbox
 
-    init() {
-        start()
-        observeLockEvents()
+    private(set) var manager: VaultManager?
+    private let root: URL
+    private let kdfParams: KDFParams
+    private var libraryURL: URL { root.appendingPathComponent("Library", isDirectory: true) }
+    private var stagingURL: URL { root.appendingPathComponent("Restoring", isDirectory: true) }
+    private var newVault: VaultSession?
+    private var restoring: BackupRestore?
+    private var lastActivity = Date()
+    private var idleTimer: Timer?
+
+    static let idleLimit: TimeInterval = 5 * 60
+
+    init(root: URL? = nil, defaults: UserDefaults = .standard, kdfParams: KDFParams = .standard) {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        self.root = root ?? support.appendingPathComponent("Noxium", isDirectory: true)
+        self.kdfParams = kdfParams
+        preferences = Preferences(defaults: defaults)
+        licence = LicenceModel(defaults: defaults)
+        backup = BackupModel(defaults: defaults)
+        inbox = SealedInbox(root: self.root.appendingPathComponent("Inbox", isDirectory: true))
+        backup.manager = { [weak self] in self?.manager }
+        openLibrary()
+        let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lockIfIdle() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        idleTimer = timer
     }
 
-    /// Phase 0 vaults are throwaway. They get their own folder, so phase 1 starts clean.
-    private static func root() throws -> URL {
-        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Noxium-Phase0", isDirectory: true)
-    }
-
-    private func start() {
+    private func openLibrary() {
         do {
-            let manager = try MacVault.manager(in: Self.root())
+            try? FileManager.default.removeItem(at: stagingURL)
+            let manager = try MacVault.manager(in: libraryURL, kdfParams: kdfParams)
             self.manager = manager
-            screen = manager.hasAnyVault ? .locked : .create
+            stage = manager.hasAnyVault ? .locked : .welcome
+            lockedUntil = manager.lockoutStatus().lockedUntil
             hasTouchIDKey = TouchID.hasKey
         } catch {
-            screen = .broken(error.localizedDescription)
+            stage = .broken(error.localizedDescription)
         }
     }
 
     // MARK: Pattern
 
     func drew(_ pattern: BoltPattern) {
-        guard !isBusy else { return }
+        guard !isBusy, pad == .idle else { return }
+        message = ""
         guard pattern.isComplete else {
-            message = "Use at least \(BoltPattern.minimumBolts) bolts."
+            reject("Draw at least \(BoltPattern.minimumBolts) bolts")
             return
         }
-        message = ""
-        switch screen {
-        case .create:
-            screen = .confirm(pattern)
-        case .confirm(let first) where first == pattern:
-            open { try MacVault.create($0, pattern: pattern, name: "Main", role: .main) }
-        case .confirm:
-            screen = .create
-            message = "Those didn't match. Draw a new pattern."
+        switch stage {
+        case .newPattern:
+            stage = .confirmPattern(pattern)
+        case .confirmPattern(let first) where first == pattern:
+            makeFirstVault(pattern)
+        case .confirmPattern:
+            stage = .newPattern
+            reject("Those didn't match. Draw a new pattern.")
+        case .restore:
+            finishRestore(.pattern(pattern))
         case .locked:
-            open { try $0.unlock(.pattern(pattern)) }
-        case .open, .broken:
+            unlock(.pattern(pattern))
+        default:
             break
         }
     }
 
-    /// Runs `make` off the main thread: deriving a key takes about half a second by design.
-    private func open(_ make: @escaping @Sendable (VaultManager) throws -> VaultSession) {
+    func startOver() {
+        message = ""
+        restoring?.cancel()
+        restoring = nil
+        stage = .welcome
+    }
+
+    func startNewPattern() {
+        message = ""
+        stage = .newPattern
+    }
+
+    /// Red bolts and words, then a clear pad.
+    private func reject(_ text: String) {
+        message = text
+        pad = .wrong
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            pad = .idle
+        }
+    }
+
+    // MARK: First run
+
+    private func makeFirstVault(_ pattern: BoltPattern) {
         guard let manager else { return }
+        run {
+            try MacVault.create(manager, pattern: pattern, role: .main)
+        } then: { session in
+            self.newVault = session
+            self.stage = .words(RecoveryPhrase.generate())
+        }
+    }
+
+    func savedWords(_ phrase: String) { stage = .checkWords(phrase) }
+    func showWordsAgain(_ phrase: String) { message = ""; stage = .words(phrase) }
+
+    /// Two of the eight words typed back. Only then is the phrase set as the spare key.
+    func confirmWords(_ phrase: String, answers: [Int: String]) {
+        let words = RecoveryPhrase.words(in: phrase)
+        let right = answers.allSatisfy { index, answer in
+            answer.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == words[index]
+        }
+        guard right, let manager, let session = newVault else {
+            message = "Those words don't match. Check what you wrote down."
+            return
+        }
+        message = ""
+        run { try manager.setPassphrase(of: session, to: phrase) } then: { self.stage = .chooseBackup }
+    }
+
+    func finishSetup() {
+        guard let session = newVault else { return }
+        newVault = nil
+        show(session)
+    }
+
+    // MARK: Unlock
+
+    func unlock(_ secret: UnlockSecret) {
+        guard let manager else { return }
+        let erased = ErasedLog()
+        manager.onVaultErased = { erased.add($0.vaultId) }
+        let inbox = inbox
         isBusy = true
+        message = ""
         Task {
             defer { isBusy = false }
             do {
-                show(try await Task.detached(priority: .userInitiated) { try make(manager) }.value)
+                let session = try await Task.detached(priority: .userInitiated) {
+                    let session = try manager.unlock(secret)
+                    if !erased.isEmpty {
+                        inbox.wipe()
+                        try? MacVault.renewIdentity(manager)
+                    }
+                    return session
+                }.value
+                lockedUntil = nil
+                if !erased.isEmpty {
+                    try? TouchID.remove()
+                    // Copies on the backup drive stay as they are, as the setup screen says.
+                    backup.forget()
+                }
+                pad = .right
+                try? await Task.sleep(for: .milliseconds(250))
+                pad = .idle
+                show(session)
+            } catch VaultError.lockedOut(let until) {
+                lockedUntil = until
+                reject("Too many tries")
+            } catch VaultError.wrongPattern {
+                reject(secret.isPhrase ? "Those words don't open anything here" : "That pattern didn't open anything")
             } catch {
-                message = Self.text(for: error)
+                reject(error.localizedDescription)
             }
         }
     }
 
-    private func show(_ session: VaultSession) {
-        self.session = session
-        screen = .open
-        message = ""
-        reload()
-    }
-
-    private func reload() {
-        do { frames = try session?.frames() ?? [] } catch { message = Self.text(for: error) }
-    }
-
-    // MARK: Touch ID
-
-    func saveTouchIDKey() {
-        guard let session else { return }
-        do {
-            try TouchID.save(session.vaultKeyForKeychain, vaultId: session.vaultId)
-            message = "Touch ID is on."
-        } catch {
-            message = "Touch ID failed: \(error.localizedDescription)"
-        }
-        hasTouchIDKey = TouchID.hasKey
-    }
-
-    func openWithTouchID() {
-        guard let manager, !isBusy else { return }
+    func unlockWithTouchID() {
+        guard let manager, !isBusy, stage == .locked else { return }
         isBusy = true
+        message = ""
         Task {
             defer { isBusy = false }
             do {
                 let saved = try await TouchID.load()
                 show(try manager.unlock(vaultId: saved.vaultId, key: saved.key))
             } catch {
-                message = "Touch ID failed: \(Self.text(for: error))"
                 hasTouchIDKey = TouchID.hasKey
+                message = hasTouchIDKey ? "Touch ID didn't open the vault. Draw your pattern." : "Your fingerprints changed, so Touch ID is off. Draw your pattern."
             }
         }
     }
 
-    // MARK: Files
-
-    func chooseFiles() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        guard panel.runModal() == .OK else { return }
-        add(panel.urls)
-    }
-
-    func add(_ urls: [URL]) {
-        guard let session, !isBusy, !urls.isEmpty else { return }
-        isBusy = true
-        message = "Encrypting and checking…"
-        Task {
-            var passed: [VerifiedOriginal] = []
-            var problems: [String] = []
-            for url in urls {
-                do {
-                    passed.append(try await Self.importAndVerify(url, into: session))
-                } catch {
-                    problems.append("\(url.lastPathComponent): \(Self.text(for: error))")
-                }
-            }
-            isBusy = false
-            // Locked while importing: show nothing about the vault, and leave the originals alone.
-            guard self.session === session else { return }
-            reload()
-            verified = passed
-            asksAboutTrash = !passed.isEmpty
-            message = (["\(passed.count) of \(urls.count) added and checked."] + problems).joined(separator: "\n")
+    func setTouchID(_ on: Bool) throws {
+        if on, let session = library?.session, session.meta.role == .main {
+            try TouchID.save(session.vaultKeyForKeychain, vaultId: session.vaultId)
+        } else {
+            try TouchID.remove()
         }
+        hasTouchIDKey = TouchID.hasKey
     }
 
-    private static func importAndVerify(_ url: URL, into session: VaultSession) async throws -> VerifiedOriginal {
-        try VerifiedOriginal.requireRegularFile(url)
-        let frame = try await ImportService.importFile(ImportSource(url: url), into: session, rollId: nil, limits: nil) { _ in }
-        return try await Task.detached(priority: .userInitiated) {
-            do {
-                return try VerifiedOriginal.check(url, against: frame, in: session)
-            } catch {
-                // Don't keep a copy that can't be shown to match. The original is untouched.
-                try? session.eraseNow([frame.id])
-                throw error
-            }
-        }.value
-    }
-
-    func moveOriginalsToTrash() {
-        let originals = verified
-        verified = []
-        var moved = 0
-        var problems: [String] = []
-        for original in originals {
-            do {
-                try original.confirmUnchanged()
-                try FileManager.default.trashItem(at: original.url, resultingItemURL: nil)
-                moved += 1
-            } catch {
-                problems.append("\(original.url.lastPathComponent) was not moved: \(Self.text(for: error))")
-            }
-        }
-        message = (["\(moved) of \(originals.count) moved to the Trash."] + problems).joined(separator: "\n")
-    }
-
-    /// The decrypted picture, from memory only.
-    func image(for frame: Frame) -> NSImage? {
-        guard frame.kind == .photo, let data = try? session?.data(for: frame) else { return nil }
-        return NSImage(data: data)
+    private func show(_ session: VaultSession) {
+        message = ""
+        noteActivity()
+        let library = LibraryModel(session: session, app: self)
+        self.library = library
+        stage = .open
+        library.start()
     }
 
     // MARK: Lock
 
+    func noteActivity() { lastActivity = Date() }
+
+    func lockIfIdle(now: Date = Date()) {
+        if library?.isPlaying == true || library?.importing != nil { noteActivity() }
+        if stage == .open, now.timeIntervalSince(lastActivity) >= Self.idleLimit { lock() }
+    }
+
     func lock() {
-        guard let session else { return }
-        self.session = nil
-        session.close()
-        frames = []
-        verified = []
-        asksAboutTrash = false
-        message = ""
-        screen = .locked
-        hasTouchIDKey = TouchID.hasKey
-    }
-
-    private func observeLockEvents() {
-        let workspace = NSWorkspace.shared.notificationCenter
-        let events: [(NotificationCenter, Notification.Name)] = [
-            (workspace, NSWorkspace.willSleepNotification),
-            (workspace, NSWorkspace.sessionDidResignActiveNotification),
-            (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")),
-            (.default, NSApplication.willTerminateNotification),
-        ]
-        for (center, name) in events {
-            let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.lock() }
-            }
-            observers.append((center, observer))
+        if let library {
+            self.library = nil
+            library.close()
         }
-    }
-
-    // MARK: Messages
-
-    private static func text(for error: Error) -> String {
-        switch error {
-        case VaultError.wrongPattern:
-            return "That pattern didn't open anything."
-        case VaultError.lockedOut(let until):
-            return "Too many tries. Try again at \(until.formatted(date: .omitted, time: .standard))."
-        case OriginalError.notARegularFile:
-            return "Only ordinary files can be added for now, not folders or links."
-        case OriginalError.doesNotMatch:
-            return "The encrypted copy didn't match, so it was removed. The original is untouched."
-        case OriginalError.changedSinceCheck:
-            return "The file changed after it was checked, so it was left alone."
+        newVault?.close()
+        newVault = nil
+        switch stage {
+        case .open, .words, .checkWords, .chooseBackup:
+            message = ""
+            stage = manager?.hasAnyVault == true ? .locked : .welcome
+            hasTouchIDKey = TouchID.hasKey
         default:
-            return error.localizedDescription
+            break
         }
     }
+
+    /// After a vault was erased from Settings.
+    func vaultErased(wasMain: Bool) {
+        if wasMain {
+            inbox.wipe()
+            try? TouchID.remove()
+        }
+        lock()
+        backup.changed()
+    }
+
+    // MARK: Open a backup
+
+    func chooseBackupToOpen() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.message = "Choose the folder that holds your Noxium Backup"
+        panel.prompt = "Open"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        openBackup(at: url)
+    }
+
+    func openBackup(at url: URL) {
+        let staging = stagingURL
+        run { try BackupRestore(from: url, staging: staging) } then: { restore in
+            self.restoring = restore
+            self.stage = .restore
+        }
+    }
+
+    func finishRestore(_ secret: UnlockSecret) {
+        guard let restoring else { return }
+        isBusy = true
+        message = ""
+        Task {
+            defer { isBusy = false; progress = nil }
+            do {
+                guard try await Task.detached(operation: { try restoring.opens(secret) }).value else {
+                    reject(secret.isPhrase ? "Those words don't open this backup" : "That pattern doesn't open this backup")
+                    return
+                }
+                progress = 0
+                try manager?.database.writer.close()
+                manager = nil
+                let target = libraryURL
+                let report: @Sendable (Double) -> Void = { value in Task { @MainActor in if self.progress != nil { self.progress = value } } }
+                let missing = try await Task.detached { try restoring.install(at: target, progress: report) }.value
+                self.restoring = nil
+                openLibrary()
+                isBusy = false
+                unlock(secret)
+                if missing > 0 { backup.note = "\(missing) files were missing from the backup." }
+            } catch {
+                restoring.cancel()
+                self.restoring = nil
+                openLibrary()
+                message = Self.text(for: error)
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    private func run<T>(_ work: @escaping @Sendable () throws -> T, then: @escaping @MainActor (T) -> Void) {
+        isBusy = true
+        message = ""
+        Task {
+            defer { isBusy = false }
+            do { then(try await Task.detached(priority: .userInitiated, operation: work).value) } catch { message = Self.text(for: error) }
+        }
+    }
+
+    static func text(for error: Error) -> String {
+        switch error {
+        case VaultError.patternInUse: return "Choose a different pattern."
+        case VaultError.patternTooShort: return "Draw at least \(BoltPattern.minimumBolts) bolts."
+        case VaultError.frameLimitReached(let limit): return "The free version holds \(limit) photos and files."
+        case VaultError.videoLimitReached(let limit): return "The free version holds \(limit) videos."
+        case VaultError.fileMissing: return "This file is missing from the vault."
+        case OriginalError.notARegularFile: return "Only ordinary files can be added, not links."
+        case OriginalError.doesNotMatch: return "The encrypted copy didn't match, so it was removed. Your original is untouched."
+        case OriginalError.changedSinceCheck: return "The file changed after it was checked, so it was left alone."
+        case BackupError.notABackup: return "There is no Noxium Backup in that folder."
+        case BackupError.madeByNewerVersion: return "That backup was made by a newer version of Noxium."
+        case BackupError.libraryNotEmpty: return "This Mac already has a vault, so the backup wasn't opened."
+        case BackupError.incomplete: return "A file couldn't be copied in full."
+        case is VaultCryptoError: return "This file is damaged and can't be opened."
+        default: return error.localizedDescription
+        }
+    }
+}
+
+/// Which vaults an emergency pattern erased, reported from a background thread.
+private final class ErasedLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ids: [String] = []
+    func add(_ id: String) { lock.lock(); ids.append(id); lock.unlock() }
+    var isEmpty: Bool { lock.lock(); defer { lock.unlock() }; return ids.isEmpty }
+}
+
+extension UnlockSecret {
+    var isPhrase: Bool { if case .passphrase = self { return true } else { return false } }
 }

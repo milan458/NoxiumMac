@@ -24,12 +24,19 @@ enum TouchID {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecUseDataProtectionKeychain: true]
     }
 
+    /// Whether this build may use that keychain at all. Test builds made without an Apple profile can't.
+    static let isAllowedByBuild: Bool = {
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        return SecTaskCopyValueForEntitlement(task, "keychain-access-groups" as CFString, nil) != nil
+    }()
+
     static var isAvailable: Bool {
-        LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        isAllowedByBuild && LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
     }
 
     /// Looks for a saved key without showing a prompt.
     static var hasKey: Bool {
+        guard isAllowedByBuild else { return false }
         let context = LAContext()
         context.interactionNotAllowed = true
         let query = base.merging([kSecUseAuthenticationContext: context, kSecReturnAttributes: true]) { $1 }
@@ -77,6 +84,7 @@ enum TouchID {
     }
 
     static func remove() throws {
+        guard isAllowedByBuild else { return }
         let status = SecItemDelete(base as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
     }

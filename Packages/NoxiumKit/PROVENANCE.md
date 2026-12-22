@@ -6,9 +6,12 @@
 
 Copied, not linked, so work on the Mac app can never change the iPhone app.
 
-- **Unmodified.** Names such as `darkroom.vault-key.v1` are part of the encryption. Changing one makes existing vaults unreadable.
+- **Never change the format.** Names such as `darkroom.vault-key.v1` are part of the encryption. Changing one makes existing vaults unreadable.
 - **Left out:** `VaultSync` (iCloud), `DarkroomUI` (iPhone theme), `PhotosBridge.swift` and `CameraController.swift` (iPhone only).
 - **Fixtures** under `Tests/VaultStoreTests/Fixtures` stand for vaults already on people's phones. Never regenerate them.
+- **Changed for the Mac:** `FileStore` has an optional flat layout (one folder for every vault), and `VaultManager`
+  deletes an erased vault's files one by one to suit it. The default is still the iPhone's layout and its tests still run.
+  What is inside the files and the database is the same.
 - Mac-only code goes in `MacCore`. If a copied file has to change, list it here with the reason and add a test.
 - A security fix in either copy has to be made in both by hand.
 

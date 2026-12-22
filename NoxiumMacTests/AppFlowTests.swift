@@ -1,0 +1,330 @@
+import AVFoundation
+import MacCore
+import PDFKit
+import VaultCrypto
+import VaultStore
+import XCTest
+@testable import NoxiumMac
+
+/// Uses the app the way a person would, in a throwaway folder, through the real window. When
+/// `SHOTS` is set it also asks `scripts/app-tests.sh` for a screenshot of each screen.
+@MainActor
+final class AppFlowTests: XCTestCase {
+    private var folder: URL!
+    private var defaults: UserDefaults!
+    private var windows: WindowController?
+    private let suite = "noxium-tests"
+
+    private let main = BoltPattern(drawing: [16, 11, 6, 12, 18, 13, 8])
+    private let decoy = BoltPattern(drawing: [0, 1, 2, 3, 4, 9])
+    private let emergency = BoltPattern(drawing: [20, 21, 22, 23, 24, 19])
+    private let other = BoltPattern(drawing: [0, 5, 10, 15, 20, 21])
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("NoxiumTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defaults = UserDefaults(suiteName: suite)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    override func tearDown() async throws {
+        windows?.window.orderOut(nil)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func makeModel(_ name: String = "Mac") -> AppModel {
+        AppModel(root: folder.appendingPathComponent(name), defaults: defaults, kdfParams: KDFParams(opsLimit: 1, memLimit: 8 * 1024 * 1024))
+    }
+
+    private func open(_ model: AppModel) {
+        model.preferences.hidesFromCapture = false
+        windows = WindowController(model: model)
+        windows?.show()
+    }
+
+    private func wait(_ what: String, seconds: Double = 30, _ isDone: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(seconds)
+        while !isDone() {
+            guard Date() < end else { XCTFail("Timed out: \(what)"); throw CancellationError() }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
+    private func shot(_ name: String) async throws {
+        guard let path = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+        try await Task.sleep(for: .milliseconds(900))
+        let request = URL(fileURLWithPath: path).appendingPathComponent(name + ".request")
+        try Data().write(to: request)
+        try await wait("screenshot \(name)", seconds: 15) { !FileManager.default.fileExists(atPath: request.path) }
+    }
+
+    /// Draws once the pad is ready for it.
+    private func draw(_ pattern: BoltPattern, _ model: AppModel) async throws {
+        try await wait("the pad") { model.pad == .idle && !model.isBusy }
+        model.drew(pattern)
+    }
+
+    private func unlock(_ pattern: BoltPattern, _ model: AppModel) async throws -> LibraryModel {
+        try await draw(pattern, model)
+        try await wait("unlocking") { model.stage == .open }
+        return try XCTUnwrap(model.library)
+    }
+
+    private func setUpVault(_ model: AppModel, shots: Bool = false) async throws -> String {
+        if shots { try await shot("01-welcome") }
+        model.startNewPattern()
+        if shots { try await shot("02-new-pattern") }
+        try await draw(main, model)
+        try await draw(main, model)
+        var phrase = ""
+        try await wait("the recovery words") { if case .words(let words) = model.stage { phrase = words; return true } else { return false } }
+        XCTAssertEqual(RecoveryPhrase.words(in: phrase).count, 8)
+        if shots { try await shot("03-words") }
+        model.savedWords(phrase)
+        if shots { try await shot("04-check-words") }
+        model.confirmWords(phrase, answers: [0: "wrong", 3: "wrong"])
+        XCTAssertFalse(model.message.isEmpty)
+        let words = RecoveryPhrase.words(in: phrase)
+        model.confirmWords(phrase, answers: [2: " \(words[2].uppercased()) ", 6: words[6]])
+        try await wait("the backup step") { model.stage == .chooseBackup }
+        if shots { try await shot("05-choose-backup") }
+        model.finishSetup()
+        XCTAssertEqual(model.stage, .open)
+        return phrase
+    }
+
+    // MARK: Sample files
+
+    private func samples() async throws -> [URL] {
+        let source = folder.appendingPathComponent("Originals")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        var urls: [URL] = []
+        for index in 0..<8 {
+            let url = source.appendingPathComponent("Photo \(index + 1).png")
+            try picture(index, size: CGSize(width: 1200, height: 800)).write(to: url)
+            urls.append(url)
+        }
+        let text = source.appendingPathComponent("Notes.txt")
+        try Data("Remember the milk.\n".utf8).write(to: text)
+        let pdf = source.appendingPathComponent("Lease.pdf")
+        let document = PDFDocument()
+        document.insert(try XCTUnwrap(PDFPage(image: try XCTUnwrap(NSImage(data: picture(3, size: CGSize(width: 600, height: 800)))))), at: 0)
+        XCTAssertTrue(document.write(to: pdf))
+        let movie = source.appendingPathComponent("Clip.mov")
+        try await makeMovie(movie)
+        return urls + [text, pdf, movie]
+    }
+
+    private func picture(_ index: Int, size: CGSize) throws -> Data {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
+                                                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        let hue = CGFloat(index) / 9
+        NSGradient(starting: NSColor(hue: hue, saturation: 0.5, brightness: 0.9, alpha: 1), ending: NSColor(hue: hue + 0.1, saturation: 0.7, brightness: 0.3, alpha: 1))?
+            .draw(in: NSRect(origin: .zero, size: size), angle: 60)
+        NSGraphicsContext.restoreGraphicsState()
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    }
+
+    private func makeMovie(_ url: URL) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 360])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 360,
+        ])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<60 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, nil, &buffer)
+            let pixels = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(pixels, [])
+            memset(CVPixelBufferGetBaseAddress(pixels), Int32(60 + frame * 3), CVPixelBufferGetDataSize(pixels))
+            CVPixelBufferUnlockBaseAddress(pixels, [])
+            adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed)
+    }
+
+    private func add(_ urls: [URL], to library: LibraryModel) async throws {
+        library.add(urls)
+        try await wait("the import", seconds: 60) { library.sheet == .imported }
+        XCTAssertEqual(library.imported.compactMap(\.problem), [])
+        XCTAssertEqual(library.imported.compactMap(\.original).count, urls.count)
+    }
+
+    // MARK: Tests
+
+    func testWholeApp() async throws {
+        let model = makeModel()
+        open(model)
+        let phrase = try await setUpVault(model, shots: true)
+        var library = try XCTUnwrap(model.library)
+        try await shot("06-empty-library")
+
+        // Adding, and what the check found.
+        let originals = try await samples()
+        try await add(originals, to: library)
+        try await shot("07-imported")
+        library.closeSheet()
+        XCTAssertTrue(originals.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        XCTAssertEqual(library.count(.all), 11)
+        XCTAssertEqual(library.count(.photos), 8)
+        XCTAssertEqual(library.count(.videos), 1)
+        XCTAssertEqual(library.count(.files), 2)
+
+        library.answer(.newAlbum(adding: [library.visible[0].id, library.visible[1].id]), with: "Holiday")
+        XCTAssertEqual(library.albums.map(\.meta.name), ["Holiday"])
+        try await shot("08-library")
+
+        library.search = "lease"
+        XCTAssertEqual(library.visible.map(\.meta.originalFilename), ["Lease.pdf"])
+        library.search = ""
+
+        // Every kind of file opens.
+        for (name, shotName) in [("Photo 3.png", "09-photo"), ("Clip.mov", "10-video"), ("Lease.pdf", "11-pdf"), ("Notes.txt", "12-text")] {
+            library.open(try XCTUnwrap(library.frames.first { $0.meta.originalFilename == name }))
+            let viewer = try XCTUnwrap(library.viewer)
+            viewer.showsDetails = name.hasPrefix("Photo")
+            try await wait("opening \(name)") { if case .loading = viewer.content { return false } else { return true } }
+            switch viewer.content {
+            case .image, .pdf, .text: break
+            case .player(let player):
+                try await wait("the video") { player.currentItem?.status == .readyToPlay && player.currentTime().seconds > 0.2 }
+            default: XCTFail("\(name) didn't open")
+            }
+            try await shot(shotName)
+        }
+        library.closeViewer()
+
+        library.sheet = .settings
+        try await shot("13-settings")
+        library.closeSheet()
+
+        // Deleting and recovering.
+        library.moveToDeleted([library.visible[0]])
+        XCTAssertEqual(library.count(.all), 10)
+        library.show(.deleted)
+        XCTAssertEqual(library.visible.count, 1)
+        library.recover(library.visible)
+        library.show(.kind(.all))
+        XCTAssertEqual(library.count(.all), 11)
+
+        // Exporting gives back the same bytes.
+        let exported = folder.appendingPathComponent("Exported")
+        try FileManager.default.createDirectory(at: exported, withIntermediateDirectories: true)
+        let first = try XCTUnwrap(library.frames.first { $0.meta.originalFilename == "Photo 1.png" })
+        let copy = try Exporter.export(first, from: library.session, to: exported)
+        XCTAssertEqual(try Data(contentsOf: copy), try Data(contentsOf: originals[0]))
+
+        // Backing up.
+        let drive = folder.appendingPathComponent("Drive")
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        XCTAssertTrue(model.backup.use(drive))
+        try await wait("the backup") { model.backup.lastDate != nil && !model.backup.isRunning }
+        XCTAssertNil(model.backup.problem)
+
+        // A decoy shows only its own things.
+        let problem = await library.setPattern(decoy, for: .decoy)
+        XCTAssertNil(problem)
+        let second = await library.setPattern(other, for: .decoy)
+        XCTAssertNotNil(second, "The free version includes one decoy")
+        model.lock()
+        XCTAssertEqual(model.stage, .locked)
+        XCTAssertNil(model.library)
+        try await shot("14-locked")
+        try await draw(other, model)
+        try await wait("the wrong pattern") { model.pad == .wrong }
+        try await shot("15-wrong")
+        library = try await unlock(decoy, model)
+        XCTAssertEqual(library.count(.all), 0)
+        XCTAssertFalse(library.isMain)
+
+        // A file sealed while locked waits for the main vault only.
+        model.lock()
+        let late = folder.appendingPathComponent("Late.txt")
+        try Data("sealed".utf8).write(to: late)
+        try model.inbox.seal(late, uti: "public.plain-text")
+        library = try await unlock(decoy, model)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(library.count(.all), 0)
+        XCTAssertEqual(model.inbox.waiting().count, 1)
+        model.lock()
+        library = try await unlock(main, model)
+        try await wait("the sealed file") { library.count(.all) == 12 }
+        XCTAssertEqual(model.inbox.waiting().count, 0)
+
+        // The recovery words open the main vault.
+        model.lock()
+        model.unlock(.passphrase(phrase))
+        try await wait("unlocking with words") { model.stage == .open }
+        XCTAssertTrue(try XCTUnwrap(model.library).isMain)
+
+        // Locks when unused.
+        model.lockIfIdle(now: Date().addingTimeInterval(AppModel.idleLimit - 5))
+        XCTAssertEqual(model.stage, .open)
+        model.lockIfIdle(now: Date().addingTimeInterval(AppModel.idleLimit + 1))
+        XCTAssertEqual(model.stage, .locked)
+        windows?.window.orderOut(nil)
+
+        // The backup opens on another Mac.
+        let otherMac = makeModel("Other Mac")
+        XCTAssertEqual(otherMac.stage, .welcome)
+        otherMac.openBackup(at: drive)
+        try await wait("reading the backup") { otherMac.stage == .restore }
+        try await draw(other, otherMac)
+        try await wait("refusing the wrong pattern") { otherMac.pad == .wrong }
+        let restored = try await unlock(main, otherMac)
+        XCTAssertEqual(restored.count(.all), 11)
+        let damaged = try restored.session.fullCheck()
+        XCTAssertTrue(damaged.isEmpty)
+    }
+
+    func testTrashOnlyTakesUnchangedOriginals() async throws {
+        let model = makeModel()
+        _ = try await setUpVault(model)
+        let library = try XCTUnwrap(model.library)
+        let kept = folder.appendingPathComponent("Changed.txt")
+        let trashed = folder.appendingPathComponent("Same-\(UUID().uuidString).txt")
+        try Data("one".utf8).write(to: kept)
+        try Data("two".utf8).write(to: trashed)
+        try await add([kept, trashed], to: library)
+        try Data("edited since".utf8).write(to: kept)
+        library.moveOriginalsToTrash()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: trashed.path))
+    }
+
+    func testEmergencyPatternErasesEverythingElse() async throws {
+        let model = makeModel()
+        _ = try await setUpVault(model)
+        var library = try XCTUnwrap(model.library)
+        let file = folder.appendingPathComponent("Secret.txt")
+        try Data("secret".utf8).write(to: file)
+        try await add([file], to: library)
+        library.closeSheet()
+        let problem = await library.setPattern(emergency, for: .emergency)
+        XCTAssertNil(problem)
+        model.lock()
+        library = try await unlock(emergency, model)
+        XCTAssertEqual(library.count(.all), 0)
+        XCTAssertFalse(model.backup.isSetUp)
+        model.lock()
+        try await draw(main, model)
+        try await wait("the old pattern failing") { model.pad == .wrong }
+        XCTAssertEqual(model.stage, .locked)
+    }
+
+    func testFreeLimits() async throws {
+        let model = makeModel()
+        _ = try await setUpVault(model)
+        XCTAssertFalse(model.licence.isLicensed)
+        XCTAssertNotNil(model.licence.limits)
+        XCTAssertFalse(LicenceProducts.areOnSale)
+    }
+}

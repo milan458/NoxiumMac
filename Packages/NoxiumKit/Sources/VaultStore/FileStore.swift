@@ -11,16 +11,22 @@ import VaultCrypto
 public final class FileStore: @unchecked Sendable {
     public let root: URL
     public let tempRoot: URL
+    /// Mac only: every vault's files share one folder, so browsing the disk doesn't show how many
+    /// vaults there are. The files themselves are the same in both layouts.
+    public enum Layout: Sendable { case folderPerVault, flat }
+    public let layout: Layout
     private let fileManager = FileManager.default
 
-    public init(root: URL, tempRoot: URL? = nil) throws {
+    public init(root: URL, tempRoot: URL? = nil, layout: Layout = .folderPerVault) throws {
         self.root = root
+        self.layout = layout
         self.tempRoot = tempRoot ?? FileManager.default.temporaryDirectory.appendingPathComponent("DarkroomDecrypted", isDirectory: true)
         try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         Self.excludeFromBackup(root)
     }
 
     public func folder(forVault vaultId: String) throws -> URL {
+        if layout == .flat { return root }
         let url = root.appendingPathComponent(vaultId, isDirectory: true)
         if !fileManager.fileExists(atPath: url.path) {
             try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
@@ -124,12 +130,23 @@ public final class FileStore: @unchecked Sendable {
     }
 
     public func removeVaultFolder(_ vaultId: String) throws {
+        if layout == .flat { return } // Files go one by one: see VaultManager.eraseVault.
         let url = root.appendingPathComponent(vaultId, isDirectory: true)
         if fileManager.fileExists(atPath: url.path) { try fileManager.removeItem(at: url) }
     }
 
+    /// Flat layout: deletes files no vault refers to, such as those of an interrupted import.
+    /// Only call when no vault is open, or a file being added could be taken for a stray.
+    public func removeUnreferenced(keeping refs: Set<String>) {
+        guard layout == .flat else { return }
+        for name in (try? fileManager.contentsOfDirectory(atPath: root.path)) ?? [] where !refs.contains(name) {
+            try? fileManager.removeItem(at: root.appendingPathComponent(name))
+        }
+    }
+
     public func vaultFolderIds() -> [String] {
-        (try? fileManager.contentsOfDirectory(atPath: root.path))?.filter { !$0.hasPrefix(".") } ?? []
+        if layout == .flat { return [] }
+        return (try? fileManager.contentsOfDirectory(atPath: root.path))?.filter { !$0.hasPrefix(".") } ?? []
     }
 
     public func bytesUsed(vaultId: String) -> Int {

@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// VaultCrypto, VaultStore and VaultMedia are an unmodified snapshot of the iPhone app's shared
+// VaultCrypto, VaultStore and VaultMedia are an snapshot of the iPhone app's shared
 // package: see PROVENANCE.md before touching them. MacCore is this app's own code.
 let package = Package(
     name: "NoxiumKit",
@@ -28,7 +28,7 @@ let package = Package(
             dependencies: ["VaultCrypto", .product(name: "GRDB", package: "GRDB.swift")]
         ),
         .target(name: "VaultMedia", dependencies: ["VaultStore", "VaultCrypto"]),
-        .target(name: "MacCore", dependencies: ["VaultStore", "VaultCrypto"]),
+        .target(name: "MacCore", dependencies: ["VaultStore", "VaultCrypto", .product(name: "GRDB", package: "GRDB.swift")]),
         .testTarget(name: "VaultCryptoTests", dependencies: ["VaultCrypto"]),
         .testTarget(
             name: "VaultStoreTests",

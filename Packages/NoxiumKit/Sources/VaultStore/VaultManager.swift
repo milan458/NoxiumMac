@@ -244,6 +244,8 @@ public final class VaultManager: @unchecked Sendable {
 
     /// Erases one vault: rows, files and folder. Irreversible.
     public func eraseVault(id vaultId: String, deleteFromICloud: Bool) throws {
+        var flatRefs: Set<String> = []
+        if files.layout == .flat { flatRefs = try fileRefs(vaultId: vaultId) }
         let zone = try database.writer.write { db -> String? in
             let zone = try VaultRecord.fetchOne(db, key: vaultId)?.cloudZoneName
             try ItemRecord.filter(Column("vaultId") == vaultId).deleteAll(db)
@@ -253,7 +255,17 @@ public final class VaultManager: @unchecked Sendable {
             return zone
         }
         try files.removeVaultFolder(vaultId)
+        for ref in flatRefs { files.remove(vaultId: vaultId, ref: ref) }
         if let zone { onVaultErased?(ErasedVault(vaultId: vaultId, cloudZoneName: zone, deleteFromICloud: deleteFromICloud)) }
+    }
+
+    /// Every file name the database refers to, for one vault or all of them. A Live Photo's video
+    /// is always named after its photo, so it's listed whether or not it exists.
+    public func fileRefs(vaultId: String? = nil) throws -> Set<String> {
+        let items = try database.writer.read { db in
+            try vaultId.map { try ItemRecord.filter(Column("vaultId") == $0).fetchAll(db) } ?? ItemRecord.fetchAll(db)
+        }
+        return Set(items.flatMap { [$0.fileRef, VaultSession.pairedRef(for: $0.fileRef)] + [$0.thumbRef].compactMap { $0 } })
     }
 
     /// Duress: silently erases every other vault on this device, then the duress vault
@@ -268,6 +280,7 @@ public final class VaultManager: @unchecked Sendable {
         for folder in files.vaultFolderIds() where folder != session.vaultId {
             try? files.removeVaultFolder(folder)
         }
+        files.removeUnreferenced(keeping: try fileRefs())
         try database.writer.write { db in
             try SyncEngineStateRecord.deleteAll(db)
         }

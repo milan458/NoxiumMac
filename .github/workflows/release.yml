@@ -1,7 +1,7 @@
 name: Release
 
 # Signed and notarised Noxium.dmg, kept as a build artifact. Nothing is published.
-# Secrets it needs are listed in docs/PHASE-0.md.
+# Secrets it needs are listed in docs/SIGNING.md.
 on:
   workflow_dispatch:
     inputs:
@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           for name in P12 P12_PASSWORD PROFILE P8; do
-            if [ -z "${!name}" ]; then echo "::error::A signing secret is missing ($name). See docs/PHASE-0.md."; exit 1; fi
+            if [ -z "${!name}" ]; then echo "::error::A signing secret is missing ($name). See docs/SIGNING.md."; exit 1; fi
           done
           printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
           printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/noxium.provisionprofile"

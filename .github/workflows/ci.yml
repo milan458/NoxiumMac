@@ -1,6 +1,5 @@
 name: CI
 
-# Mac minutes count tenfold in a private repo, so changes to documents alone don't build.
 on:
   push:
     paths-ignore: ["docs/**", "**/*.md"]
@@ -14,20 +13,69 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  mac:
-    name: Tests and app build
+  core:
+    name: Vault tests
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Vault and Mac core tests
-        run: swift test --package-path Packages/NoxiumKit --parallel
+      - run: swift test --package-path Packages/NoxiumKit --parallel
+
+  app:
+    name: App tests
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
       - name: Make the Xcode project
         run: |
           brew install xcodegen
           scripts/make-project.sh
-      - name: Build the app (unsigned)
+      - run: scripts/app-tests.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: build/shots
+
+  dmg:
+    name: Test build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
         run: |
-          xcodebuild build -project Noxium.xcodeproj -scheme Noxium -configuration Debug \
-            -destination 'generic/platform=macOS' \
-            -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO
+          brew install xcodegen
+          scripts/make-project.sh
+      - run: scripts/test-build.sh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg
+          path: build/Noxium.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch
+          path: build/shots
+
+  publish:
+    name: Publish test build
+    if: github.ref == 'refs/heads/main'
+    needs: [core, app, dmg]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmg
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: test-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" Noxium.dmg --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Test build ${{ github.run_number }}" \
+            --notes "For testing only. Not signed by Apple, so macOS blocks the first launch: open System Settings, then Privacy & Security, and choose Open Anyway. Touch ID is off in this build. Don't keep your only copy of anything in it."
