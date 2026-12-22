@@ -1,0 +1,33 @@
+name: CI
+
+# Mac minutes count tenfold in a private repo, so changes to documents alone don't build.
+on:
+  push:
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Tests and app build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vault and Mac core tests
+        run: swift test --package-path Packages/NoxiumKit --parallel
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          scripts/make-project.sh
+      - name: Build the app (unsigned)
+        run: |
+          xcodebuild build -project Noxium.xcodeproj -scheme Noxium -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO

@@ -1,0 +1,56 @@
+# XcodeGen project: run `xcodegen` to make Noxium.xcodeproj (not kept in git).
+name: Noxium
+options:
+  bundleIdPrefix: com.milansharma.noxium
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+packages:
+  NoxiumKit:
+    path: Packages/NoxiumKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  NoxiumMac:
+    type: application
+    platform: macOS
+    sources: [NoxiumMac]
+    dependencies:
+      - package: NoxiumKit
+        product: VaultCrypto
+      - package: NoxiumKit
+        product: VaultStore
+      - package: NoxiumKit
+        product: VaultMedia
+      - package: NoxiumKit
+        product: MacCore
+    settings:
+      base:
+        PRODUCT_NAME: Noxium
+        PRODUCT_MODULE_NAME: NoxiumMac
+        PRODUCT_BUNDLE_IDENTIFIER: com.milansharma.noxium.mac
+        DEVELOPMENT_TEAM: 6DJM927Z95
+        CODE_SIGN_ENTITLEMENTS: Config/Noxium.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Noxium
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Inertia Projects"
+      configs:
+        Debug:
+          CODE_SIGN_STYLE: Automatic
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Developer ID Application"
+          # scripts/release.sh passes the name of the Developer ID profile.
+          PROVISIONING_PROFILE_SPECIFIER: "$(NOXIUM_PROFILE)"
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          OTHER_CODE_SIGN_FLAGS: "--timestamp"
+schemes:
+  Noxium:
+    build:
+      targets:
+        NoxiumMac: all

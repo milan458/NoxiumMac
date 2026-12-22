@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Signed, notarised, stapled build/Noxium.app and build/Noxium.dmg.
+#
+# Needs a "Developer ID Application" identity in the keychain, plus:
+#   PROFILE_PATH    the Developer ID provisioning profile for com.milansharma.noxium.mac
+#   NOTARY_KEY_PATH (.p8), NOTARY_KEY_ID, NOTARY_ISSUER_ID   an App Store Connect API key
+# Optional: VERSION, BUILD_NUMBER.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+: "${PROFILE_PATH:?}" "${NOTARY_KEY_PATH:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER_ID:?}"
+VERSION="${VERSION:-0.1.0}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
+TEAM="6DJM927Z95"
+BUNDLE_ID="com.milansharma.noxium.mac"
+APP="build/Noxium.app"
+DMG="build/Noxium.dmg"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+rm -rf build && mkdir -p build
+
+plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null || true; }
+fail() { echo "error: $*" >&2; exit 1; }
+
+# The profile: right app, right kind, still valid. A wrong one only shows up later as a Touch ID failure.
+security cms -D -i "$PROFILE_PATH" -o "$WORK/profile.plist"
+PROFILE_NAME="$(plist "$WORK/profile.plist" Name)"
+PROFILE_UUID="$(plist "$WORK/profile.plist" UUID)"
+PROFILE_APP="$(plist "$WORK/profile.plist" Entitlements:com.apple.application-identifier)"
+[[ "$PROFILE_APP" == "$TEAM.$BUNDLE_ID" ]] || fail "the profile is for '$PROFILE_APP', not $TEAM.$BUNDLE_ID"
+[[ "$(plist "$WORK/profile.plist" ProvisionsAllDevices)" == "true" ]] || fail "this is not a Developer ID profile"
+echo "Profile: $PROFILE_NAME, expires $(plist "$WORK/profile.plist" ExpirationDate)"
+for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+    mkdir -p "$dir"
+    cp "$PROFILE_PATH" "$dir/$PROFILE_UUID.provisionprofile"
+done
+
+scripts/make-project.sh
+xcodebuild archive -project Noxium.xcodeproj -scheme Noxium -configuration Release \
+    -destination 'generic/platform=macOS' -archivePath "$WORK/Noxium.xcarchive" \
+    -onlyUsePackageVersionsFromResolvedFile \
+    NOXIUM_PROFILE="$PROFILE_NAME" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+ditto "$WORK/Noxium.xcarchive/Products/Applications/Noxium.app" "$APP"
+
+# What was really signed, read back from the app.
+codesign --verify --strict --deep --verbose=2 "$APP"
+[[ -f "$APP/Contents/embedded.provisionprofile" ]] || fail "no provisioning profile in the app"
+codesign -d --entitlements - --xml "$APP" > "$WORK/entitlements.plist"
+[[ "$(plist "$WORK/entitlements.plist" keychain-access-groups:0)" == "$TEAM.$BUNDLE_ID" ]] || fail "keychain access group missing: Touch ID would fail"
+[[ "$(plist "$WORK/entitlements.plist" com.apple.security.app-sandbox)" == "true" ]] || fail "the sandbox is off"
+[[ "$(plist "$WORK/entitlements.plist" com.apple.security.get-task-allow)" != "true" ]] || fail "debugging is allowed"
+if grep -q "icloud\|aps-environment" "$WORK/entitlements.plist"; then fail "stage 1 must not have iCloud or push"; fi
+
+notarize() {
+    local auth=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+    local result id status
+    result="$(xcrun notarytool submit "$1" "${auth[@]}" --wait --output-format json)"
+    id="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("id", ""))' <<<"$result")"
+    status="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", ""))' <<<"$result")"
+    if [[ "$status" != "Accepted" ]]; then
+        xcrun notarytool log "$id" "${auth[@]}" >&2 || true
+        fail "notarisation of $1: $status"
+    fi
+}
+
+ditto -c -k --keepParent "$APP" "$WORK/Noxium.zip"
+notarize "$WORK/Noxium.zip"
+xcrun stapler staple "$APP"
+
+mkdir "$WORK/dmg"
+ditto "$APP" "$WORK/dmg/Noxium.app"
+ln -s /Applications "$WORK/dmg/Applications"
+hdiutil create -volname Noxium -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG"
+codesign --force --timestamp --sign "Developer ID Application" "$DMG"
+notarize "$DMG"
+xcrun stapler staple "$DMG"
+
+spctl --assess --type open --context context:primary-signature --verbose "$DMG"
+spctl --assess --type execute --verbose "$APP"
+echo "Released $DMG"

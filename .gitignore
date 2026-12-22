@@ -1,0 +1,15 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+# Made by XcodeGen from project.yml
+*.xcodeproj
+# Never commit signing material
+*.p12
+*.p8
+*.cer
+*.provisionprofile
+*.mobileprovision
