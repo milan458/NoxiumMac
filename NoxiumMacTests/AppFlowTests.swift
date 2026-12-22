@@ -356,17 +356,16 @@ final class AppFlowTests: XCTestCase {
             return url
         }
         // One real pair, and two files that only share a name.
-        let one = try livePicture("IMG_1.JPG", id: "AAAA-1111")
+        let one = try livePicture("IMG_1.JPG", id: "6F2B1C9E-3D47-4A58-9E10-2C7B5D8F0A11")
         let oneVideo = source.appendingPathComponent("IMG_1.MOV")
-        try await makeMovie(oneVideo, liveID: "AAAA-1111")
-        _ = try livePicture("IMG_2.JPG", id: "BBBB-2222")
-        try await makeMovie(source.appendingPathComponent("IMG_2.MOV"), liveID: "CCCC-3333")
+        try await makeMovie(oneVideo, liveID: "6F2B1C9E-3D47-4A58-9E10-2C7B5D8F0A11")
+        _ = try livePicture("IMG_2.JPG", id: "0D9A7E34-81C6-4F2B-B5D3-7A1E6C4F9B22")
+        try await makeMovie(source.appendingPathComponent("IMG_2.MOV"), liveID: "B47C2F60-5E19-4D83-A7F2-9C3D1E8B6A33")
         try (one as NSURL).setResourceValue(["Red"], forKey: .tagNamesKey)
 
-        XCTAssertEqual(LivePhotos.identifier(ofPicture: one), "AAAA-1111", "\(CGImageSourceCopyPropertiesAtIndex(CGImageSourceCreateWithURL(one as CFURL, nil)!, 0, nil)!)")
+        XCTAssertEqual(LivePhotos.identifier(ofPicture: one), "6F2B1C9E-3D47-4A58-9E10-2C7B5D8F0A11")
         let videoID = await LivePhotos.identifier(ofVideo: oneVideo)
-        let metadata = try await AVURLAsset(url: oneVideo).load(.metadata)
-        XCTAssertEqual(videoID, "AAAA-1111", "\(metadata)")
+        XCTAssertEqual(videoID, "6F2B1C9E-3D47-4A58-9E10-2C7B5D8F0A11")
         library.add([source])
         try await wait("the import", seconds: 60) { library.sheet == .imported }
         XCTAssertEqual(library.imported.compactMap(\.problem), [])
