@@ -80,6 +80,8 @@ final class LibraryModel: ObservableObject {
 
     let session: VaultSession
     unowned let app: AppModel
+    /// The session only borrows its manager, so this keeps it alive while any work here is running.
+    private let manager: VaultManager?
     let thumbnails: ThumbnailCache
 
     @Published private(set) var frames: [Frame] = []
@@ -108,6 +110,7 @@ final class LibraryModel: ObservableObject {
     init(session: VaultSession, app: AppModel) {
         self.session = session
         self.app = app
+        manager = app.manager
         thumbnails = ThumbnailCache(session: session)
         sort = session.meta.sort
         hasRecoveryWords = session.record.altWrappedVaultKey != nil
@@ -541,7 +544,7 @@ final class LibraryModel: ObservableObject {
 
     /// Returns a message when the pattern can't be used.
     func setPattern(_ pattern: BoltPattern, for purpose: PatternPurpose) async -> String? {
-        guard let manager = app.manager else { return nil }
+        guard let manager else { return nil }
         let session = session
         let isLimited = !app.licence.isLicensed
         do {
@@ -574,7 +577,7 @@ final class LibraryModel: ObservableObject {
     private struct LimitReached: Error {}
 
     func setRecoveryWords(_ phrase: String) {
-        guard let manager = app.manager else { return }
+        guard let manager else { return }
         let session = session
         Task {
             do {
@@ -592,7 +595,7 @@ final class LibraryModel: ObservableObject {
         sheet = .confirm(Confirmation(title: "Erase this vault?",
                                       text: "Everything in the vault you're in now is deleted from this Mac for good. A backup keeps its copy only until it next runs.",
                                       button: "Erase this vault") { [weak self] in
-            guard let self, let manager = self.app.manager else { return }
+            guard let self, let manager = self.manager else { return }
             let wasMain = self.isMain
             do {
                 try manager.eraseVault(id: self.session.vaultId, deleteFromICloud: false)

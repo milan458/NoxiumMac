@@ -13,58 +13,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  core:
-    name: Vault tests
+  # One job, because Mac machines can be scarce.
+  mac:
+    name: Tests and test build
     runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test --package-path Packages/NoxiumKit --parallel
-
-  app:
-    name: App tests
-    runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Make the Xcode project
         run: |
           brew install xcodegen
           scripts/make-project.sh
-      - run: scripts/app-tests.sh
+      - name: App tests
+        run: scripts/app-tests.sh
+      - name: Vault tests
+        if: success() || failure()
+        run: swift test --package-path Packages/NoxiumKit --parallel
+      - name: Test build
+        if: success() || failure()
+        run: scripts/test-build.sh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+      - name: Small screenshots in the log
+        if: always()
+        run: |
+          for shot in build/shots/*.png; do
+            sips -Z 1100 -s format jpeg -s formatOptions 60 "$shot" --out small.jpg > /dev/null
+            echo "SHOT $(basename "$shot" .png) $(base64 -i small.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screens
           path: build/shots
-
-  dmg:
-    name: Test build
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Make the Xcode project
-        run: |
-          brew install xcodegen
-          scripts/make-project.sh
-      - run: scripts/test-build.sh
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: dmg
           path: build/Noxium.dmg
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: launch
-          path: build/shots
+          if-no-files-found: error
 
   publish:
     name: Publish test build
     if: github.ref == 'refs/heads/main'
-    needs: [core, app, dmg]
+    needs: mac
     runs-on: ubuntu-latest
     permissions:
       contents: write
