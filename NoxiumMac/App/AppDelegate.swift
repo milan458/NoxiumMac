@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         observeLockEvents()
         windows.show()
+        NSApp.servicesProvider = self
         model.licence.checkIfDue()
         Updater.shared.isBusy = { [weak model] in model?.library?.importing != nil || model?.backup.isRunning == true }
         Updater.shared.start()
@@ -67,6 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             observers.append((center, observer))
         }
+    }
+
+    /// "Send to Noxium" on the right-click menu in Finder. The name is in Info.plist.
+    @objc func sendToNoxium(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        statusItem?.receive(FileDropView.files(on: pasteboard))
     }
 
     // MARK: Menu actions

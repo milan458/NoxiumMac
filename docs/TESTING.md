@@ -57,6 +57,13 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 - [ ] The recovery words open the vault
 - [ ] Quit and reopen: it's locked and everything is still there
 
+## Right-click in Finder
+
+- [ ] Right-click a file and choose Send to Noxium (it may be under Services or Quick Actions)
+- [ ] While locked: it says Sealed, the original stays, and the file is in your main vault after unlocking
+- [ ] While open: it's added, and you're asked about moving the original to the Trash
+- [ ] Do it with several files at once, with a folder, and with Noxium not running
+
 ## Menu bar
 
 - [ ] While locked, drop a file on the menu bar icon: it says Sealed. Your original stays
@@ -93,4 +100,4 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 ## Not in this build
 
 Touch ID, buying a licence and automatic updates. The free limits apply: 150 photos and files, 10 videos, 1 decoy.
-Finder tags aren't kept. A Live Photo sealed from the menu bar while locked is added as a separate photo and video.
+Finder tags aren't kept. A Live Photo sent while Noxium is locked is added as a separate photo and video.

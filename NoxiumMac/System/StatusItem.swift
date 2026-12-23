@@ -2,6 +2,7 @@ import AppKit
 import MacCore
 import SwiftUI
 import UniformTypeIdentifiers
+import VaultMedia
 
 /// The menu bar item and its panel. Files can be dropped on the icon or on the open panel.
 @MainActor
@@ -67,21 +68,33 @@ final class StatusItemController: ObservableObject {
 
     // MARK: Sealing
 
+    static let sealing = "Sealing…"
+    static let sealed = "Sealed"
+
     var isOpen: Bool { model.stage == .open }
 
     /// Into the open vault, or sealed until the main vault is next opened. Originals stay put.
     func receive(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         if let library = model.library {
+            guard library.importing == nil else {
+                tell("Noxium is still adding files. Try again when it's done.")
+                return
+            }
             openVault()
             library.add(urls)
             return
         }
         seal { inbox in
-            for url in urls {
+            let files = ImportService.expand(urls)
+            guard !files.isEmpty else { throw CocoaError(.fileReadNoSuchFile) }
+            // One bad file doesn't stop the rest.
+            var problem: Error?
+            for url in files {
                 let type = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType) ?? .data
-                try inbox.seal(url, uti: type.identifier)
+                do { try inbox.seal(url, uti: type.identifier) } catch { problem = error }
             }
+            if let problem { throw problem }
         }
     }
 
@@ -114,14 +127,16 @@ final class StatusItemController: ObservableObject {
             tell(model.stage == .locked ? "Open your vault to add files." : "Make a vault first.")
             return
         }
+        open()
+        note = Self.sealing
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) { try work(inbox) }.value
                 // Never how many are waiting.
-                tell("Sealed")
+                tell(Self.sealed)
                 if model.library != nil { model.library?.collectSealedFiles() }
             } catch {
-                tell("That couldn't be sealed: \(AppModel.text(for: error))")
+                tell("Something couldn't be sealed: \(AppModel.text(for: error))")
             }
         }
     }
@@ -130,7 +145,7 @@ final class StatusItemController: ObservableObject {
         open()
         note = text
         Task {
-            try? await Task.sleep(for: .seconds(text == "Sealed" ? 2 : 5))
+            try? await Task.sleep(for: .seconds(text == Self.sealed ? 3 : 5))
             if note == text { note = nil; close() }
         }
     }
@@ -163,8 +178,11 @@ private struct MenuPanel: View {
 
             VStack(spacing: 6) {
                 if let note = status.note {
-                    Image(systemName: note == "Sealed" ? "checkmark" : "exclamationmark.triangle").font(.system(size: 24, weight: .medium)).padding(.bottom, 8)
+                    Image(systemName: note == StatusItemController.sealed ? "checkmark" : note == StatusItemController.sealing ? "lock" : "exclamationmark.triangle").font(.system(size: 24, weight: .medium)).padding(.bottom, 8)
                     Text(note).font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.center)
+                    if note == StatusItemController.sealed {
+                        Text("Anything you sent from Finder is still there too.").font(.system(size: 14)).foregroundStyle(Glass.quiet).multilineTextAlignment(.center)
+                    }
                 } else {
                     Page().scaleEffect(1.25).rotationEffect(.degrees(-5)).padding(.bottom, 26)
                     Text(status.isOpen ? "Drop to add it" : "Drop to seal it").font(.system(size: 17, weight: .semibold))

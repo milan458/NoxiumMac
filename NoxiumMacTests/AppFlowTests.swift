@@ -394,6 +394,33 @@ final class AppFlowTests: XCTestCase {
     }
 
     /// Only for looking at: the pad with a pattern on it, and the menu bar panel.
+    func testSendingFilesWhileLockedAndOpen() async throws {
+        let model = makeModel()
+        open(model)
+        _ = try await setUpVault(model)
+        try await wait("the sealing key") { model.inbox.isReady }
+        model.lock()
+        let status = StatusItemController(model: model) {}
+        let sent = folder.appendingPathComponent("Sent")
+        try FileManager.default.createDirectory(at: sent, withIntermediateDirectories: true)
+        let one = folder.appendingPathComponent("one.txt"), two = sent.appendingPathComponent("two.txt"), three = folder.appendingPathComponent("three.txt")
+        for url in [one, two, three] { try Data(url.lastPathComponent.utf8).write(to: url) }
+
+        status.receive([one, sent])
+        try await wait("sealing") { status.note == StatusItemController.sealed }
+        XCTAssertEqual(model.inbox.waiting().count, 2)
+        try await shot("22-sealed")
+        status.close()
+        let library = try await unlock(main, model)
+        try await wait("the sealed files") { library.count(.all) == 2 }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: one.path))
+
+        status.receive([three])
+        try await wait("the file sent while open") { library.sheet == .imported }
+        XCTAssertEqual(library.count(.all), 3)
+        status.close()
+    }
+
     func testPadAndPanel() async throws {
         let model = makeModel()
         open(model)

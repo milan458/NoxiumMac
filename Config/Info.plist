@@ -2,6 +2,27 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- The right-click option in Finder. -->
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Send to Noxium</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>sendToNoxium</string>
+			<key>NSPortName</key>
+			<string>Noxium</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
+	</array>
 	<!-- Updates. NOXIUM_UPDATE_KEY is empty except in signed releases, and without it there is no updater. -->
 	<key>SUFeedURL</key>
 	<string>https://github.com/milan458/NoxiumMac/releases/latest/download/appcast.xml</string>

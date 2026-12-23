@@ -35,6 +35,9 @@ jobs:
         run: scripts/test-build.sh
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+      - name: Right-click option in Finder
+        if: always() && steps.dmg.outcome == 'success'
+        run: scripts/service-test.sh
       - name: Update from one build to the next
         if: always() && steps.dmg.outcome == 'success'
         run: scripts/update-test.sh
