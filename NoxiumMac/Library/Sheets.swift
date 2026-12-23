@@ -139,7 +139,9 @@ private struct PromptSheet: View {
 
     private var title: String {
         switch prompt {
-        case .newAlbum: return "New album"
+        case .newAlbum(_, let parent):
+            let outer = library.albums.first { $0.id == parent }?.meta.name
+            return outer.map { "New album in “\($0)”" } ?? "New album"
         case .renameAlbum: return "Rename album"
         case .renameItem: return "Rename"
         }

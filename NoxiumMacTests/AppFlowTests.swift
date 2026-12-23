@@ -394,6 +394,62 @@ final class AppFlowTests: XCTestCase {
     }
 
     /// Only for looking at: the pad with a pattern on it, and the menu bar panel.
+    func testFavouritesAndAlbumsInsideAlbums() async throws {
+        let model = makeModel()
+        open(model)
+        _ = try await setUpVault(model)
+        var library = try XCTUnwrap(model.library)
+        try await add(try await samples(), to: library)
+        library.closeSheet()
+        let items = library.visible
+
+        library.toggleFavourite(Array(items[0...2]))
+        XCTAssertEqual(library.favouriteCount, 3)
+        library.toggleFavourite([items[0]])
+        library.toggleFavourite([items[1], items[5]]) // One of two: adds both.
+        XCTAssertEqual(library.favouriteCount, 3)
+        library.show(.favourites)
+        XCTAssertEqual(Set(library.visible.map(\.id)), [items[1].id, items[2].id, items[5].id])
+        library.open(library.visible[0])
+        library.toggleFavourite([try XCTUnwrap(library.viewer).frame])
+        try await shot("23-favourites-viewer")
+        library.closeViewer()
+        XCTAssertEqual(library.visible.count, 2)
+
+        library.answer(.newAlbum(adding: [items[3].id]), with: "Trips")
+        let trips = try XCTUnwrap(library.albums.first)
+        library.answer(.newAlbum(adding: [items[4].id, items[6].id], inside: trips.id), with: "Japan")
+        library.answer(.newAlbum(adding: []), with: "Paperwork")
+        func outline(_ isWhole: Bool = true) -> [String] { library.outline(isWhole: isWhole).map { "\($0.depth) \($0.album.meta.name)" } }
+        XCTAssertEqual(outline(), ["0 Paperwork", "0 Trips", "1 Japan"])
+        let japan = try XCTUnwrap(library.albums.first { $0.meta.name == "Japan" })
+        library.show(.album(trips.id))
+        XCTAssertEqual(library.visible.count, 3)
+        try await shot("24-albums")
+        library.show(.album(japan.id))
+        XCTAssertEqual(library.visible.count, 2)
+        library.toggleClosed(trips.id)
+        XCTAssertEqual(outline(false), ["0 Paperwork", "0 Trips"])
+        library.moveAlbum(trips, inside: japan.id) // Not inside itself.
+        XCTAssertEqual(outline(), ["0 Paperwork", "0 Trips", "1 Japan"])
+
+        // Still there after locking.
+        model.lock()
+        library = try await unlock(main, model)
+        XCTAssertEqual(library.favouriteCount, 2)
+        XCTAssertEqual(library.outline().map(\.depth), [0, 0, 1])
+
+        // Deleting the outer album leaves the inner one and its items alone.
+        library.deleteAlbum(trips)
+        guard case .confirm(let question) = library.sheet else { return XCTFail("Deleting didn't ask") }
+        library.closeSheet()
+        question.action()
+        XCTAssertEqual(library.outline().map(\.album.meta.name), ["Japan", "Paperwork"])
+        library.show(.album(japan.id))
+        XCTAssertEqual(library.visible.count, 2)
+        XCTAssertEqual(library.count(.all), 11)
+    }
+
     func testSendingFilesWhileLockedAndOpen() async throws {
         let model = makeModel()
         open(model)

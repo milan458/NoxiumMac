@@ -45,6 +45,7 @@ enum MainMenu {
         _ = menu("File", [
             own("Add Files…", #selector(AppDelegate.addFiles), "o"),
             own("New Album…", #selector(AppDelegate.newAlbum), "n"),
+            own("Favourite", #selector(AppDelegate.toggleFavourite), "d"),
             own("Export…", #selector(AppDelegate.exportSelection), "e"),
             .separator(),
             own("Close Window", #selector(AppDelegate.closeWindow), "w"),
@@ -64,7 +65,7 @@ enum MainMenu {
         sortHolder.submenu = sortMenu
         _ = menu("View", LibraryModel.Kind.allCases.enumerated().map { index, kind in
             own(kind.title, #selector(AppDelegate.showKind(_:)), "\(index + 1)", tag: index)
-        } + [.separator(), sortHolder])
+        } + [own("Favourites", #selector(AppDelegate.showFavourites), "5"), .separator(), sortHolder])
         _ = menu("Vault", [
             own("Lock", #selector(AppDelegate.lockVault), "l"),
             .separator(),

@@ -91,6 +91,7 @@ private struct Sidebar: View {
                     ForEach(LibraryModel.Kind.allCases, id: \.self) { kind in
                         row(kind.title, kind.symbol, count: library.count(kind), isOn: library.place == .kind(kind)) { library.show(.kind(kind)) }
                     }
+                    row("Favourites", "heart", count: library.favouriteCount, isOn: library.place == .favourites) { library.show(.favourites) }
                     HStack {
                         Text("Albums").font(.system(size: 12, weight: .medium)).foregroundStyle(Glass.quiet)
                         Spacer()
@@ -98,9 +99,14 @@ private struct Sidebar: View {
                             .buttonStyle(.plain).accessibilityLabel("New album").help("New album")
                     }
                     .padding(.leading, 12).padding(.trailing, 6).padding(.top, 14).padding(.bottom, 2)
-                    ForEach(library.albums) { album in
-                        row(album.meta.name, "folder", isOn: library.place == .album(album.id)) { library.show(.album(album.id)) }
+                    ForEach(library.outline(isWhole: false)) { item in
+                        let album = item.album
+                        row(album.meta.name, item.holdsAlbums ? "folder" : "rectangle.stack", isOn: library.place == .album(album.id)) { library.show(.album(album.id)) }
+                            .overlay(alignment: .trailing) { if item.holdsAlbums { opener(album) } }
+                            .padding(.leading, CGFloat(min(item.depth, 4)) * 14)
                             .contextMenu {
+                                Button("New Album Inside…") { library.sheet = .prompt(.newAlbum(adding: [], inside: album.id)) }
+                                moveMenu(album)
                                 Button("Rename…") { library.sheet = .prompt(.renameAlbum(id: album.id, name: album.meta.name)) }
                                 Button("Delete Album…") { library.deleteAlbum(album) }
                             }
@@ -124,6 +130,27 @@ private struct Sidebar: View {
         }
         .padding(.horizontal, 10)
         .card(radius: 22)
+    }
+
+    private func opener(_ album: Roll) -> some View {
+        let isClosed = library.closedAlbums.contains(album.id)
+        return Button { library.toggleClosed(album.id) } label: {
+            Image(systemName: isClosed ? "chevron.right" : "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Glass.quiet)
+                .frame(width: 30, height: 34).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(isClosed ? "Show albums inside \(album.meta.name)" : "Hide albums inside \(album.meta.name)")
+    }
+
+    @ViewBuilder
+    private func moveMenu(_ album: Roll) -> some View {
+        let inside = Set(library.albumsInside(album.id).map(\.id))
+        let places = library.outline().filter { $0.id != album.id && $0.id != album.parentRollId && !inside.contains($0.id) }
+        if !places.isEmpty || album.parentRollId != nil {
+            Menu("Move Album Into") {
+                if album.parentRollId != nil { Button("Top Level") { library.moveAlbum(album, inside: nil) } }
+                ForEach(places) { place in Button(AlbumMenu.title(place)) { library.moveAlbum(album, inside: place.id) } }
+            }
+        }
     }
 
     private func row(_ title: String, _ symbol: String, count: Int? = nil, isOn: Bool, action: @escaping () -> Void) -> some View {

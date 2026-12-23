@@ -44,6 +44,10 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 - [ ] Search with ⌘K. Sort from the View menu
 - [ ] Select with ⌘-click, ⇧-click, ⌘A and the arrow keys
 - [ ] Make an album, move items into it, rename it and delete it: the items stay
+- [ ] Add items to Favourites by right-clicking, with ⌘D and with the heart in the viewer: they show under Favourites
+- [ ] Right-click an album and choose New Album Inside. Open and close the outer one with its arrow
+- [ ] Move an album into another, then to the top level
+- [ ] Delete an album that holds another: the inner album and all items stay
 - [ ] Delete an item with ⌘⌫, find it in Recently Deleted and recover it
 - [ ] Delete one for good: it asks first
 - [ ] Export an item, and drag one out to Finder: both copies open normally

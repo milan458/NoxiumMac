@@ -39,10 +39,18 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    enum Place: Equatable { case kind(Kind), album(String), deleted }
+    enum Place: Equatable { case kind(Kind), favourites, album(String), deleted }
+
+    /// An album as listed in the sidebar. Albums can hold other albums, like folders.
+    struct AlbumRow: Identifiable {
+        var album: Roll
+        var depth: Int
+        var holdsAlbums: Bool
+        var id: String { album.id }
+    }
 
     enum Prompt: Equatable {
-        case newAlbum(adding: [String])
+        case newAlbum(adding: [String], inside: String? = nil)
         case renameAlbum(id: String, name: String)
         case renameItem(id: String, name: String)
     }
@@ -89,6 +97,7 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var frames: [Frame] = []
     @Published private(set) var deleted: [Frame] = []
     @Published private(set) var albums: [Roll] = []
+    @Published private(set) var closedAlbums: Set<String> = []
     @Published private(set) var visible: [Frame] = []
     @Published private(set) var place: Place = .kind(.all)
     @Published private(set) var albumKind: Kind = .all
@@ -163,7 +172,10 @@ final class LibraryModel: ObservableObject {
         var list: [Frame]
         switch place {
         case .kind(let kind): list = frames.filter(kind.includes)
-        case .album(let id): list = frames.filter { $0.rollId == id && albumKind.includes($0) }
+        case .favourites: list = frames.filter { $0.meta.isFavourite && albumKind.includes($0) }
+        case .album(let id):
+            let ids = Set([id] + albumsInside(id).map(\.id))
+            list = frames.filter { $0.rollId.map(ids.contains) == true && albumKind.includes($0) }
         case .deleted: list = deleted
         }
         let words = search.split(separator: " ")
@@ -190,13 +202,16 @@ final class LibraryModel: ObservableObject {
 
     /// The buttons along the top: a kind within the open album, or the same as the sidebar.
     func filter(_ kind: Kind) {
-        if case .album = place { albumKind = kind; refreshVisible() } else { show(.kind(kind)) }
+        switch place {
+        case .album, .favourites: albumKind = kind; refreshVisible()
+        default: show(.kind(kind))
+        }
     }
 
     var activeKind: Kind? {
         switch place {
         case .kind(let kind): return kind
-        case .album: return albumKind
+        case .album, .favourites: return albumKind
         case .deleted: return nil
         }
     }
@@ -204,12 +219,15 @@ final class LibraryModel: ObservableObject {
     var title: String {
         switch place {
         case .kind(let kind): return kind.title
+        case .favourites: return "Favourites"
         case .album(let id): return albums.first { $0.id == id }?.meta.name ?? "Album"
         case .deleted: return "Recently Deleted"
         }
     }
 
     func count(_ kind: Kind) -> Int { frames.lazy.filter(kind.includes).count }
+
+    var favouriteCount: Int { frames.lazy.filter(\.meta.isFavourite).count }
 
     func setSort(_ sort: FrameSort) {
         self.sort = sort
@@ -347,6 +365,8 @@ final class LibraryModel: ObservableObject {
         importing = ImportProgress(number: 1, total: 1, fraction: 0)
         var album: String?
         if case .album(let id) = place { album = id }
+        // New items aren't favourites, so show them where they'll appear.
+        if place == .favourites { show(.kind(.all)) }
         Task {
             let files = await Task.detached { await LivePhotos.group(ImportService.expand(urls)) }.value
             var results: [ImportedFile] = []
@@ -519,9 +539,53 @@ final class LibraryModel: ObservableObject {
         attempt { try session.move(frames, toRoll: album) }
     }
 
+    // MARK: Favourites and albums
+
+    /// Adds them, or removes them when they are all favourites already.
+    func toggleFavourite(_ frames: [Frame]) {
+        guard !frames.isEmpty, place != .deleted else { return }
+        let isOn = !frames.allSatisfy { isFavourite($0) }
+        attempt { try session.setFavourite(frames.map(\.id), isOn) }
+    }
+
+    func toggleFavouriteSelected() { toggleFavourite(selected) }
+
+    /// Looked up, because an open viewer holds the item as it was when opened.
+    func isFavourite(_ frame: Frame) -> Bool { (frames.first { $0.id == frame.id } ?? frame).meta.isFavourite }
+
+    private func children(of parent: String?) -> [Roll] {
+        let ids = Set(albums.map(\.id))
+        return albums.filter { album in album.parentRollId.flatMap { ids.contains($0) ? $0 : nil } == parent }
+            .sorted { $0.meta.name.localizedStandardCompare($1.meta.name) == .orderedAscending }
+    }
+
+    /// Every album under `parent`, in order, each followed by its own.
+    func outline(under parent: String? = nil, depth: Int = 0, isWhole: Bool = true) -> [AlbumRow] {
+        children(of: parent).flatMap { album -> [AlbumRow] in
+            let row = AlbumRow(album: album, depth: depth, holdsAlbums: !children(of: album.id).isEmpty)
+            return [row] + (isWhole || !closedAlbums.contains(album.id) ? outline(under: album.id, depth: depth + 1, isWhole: isWhole) : [])
+        }
+    }
+
+    func albumsInside(_ id: String) -> [Roll] { outline(under: id).map(\.album) }
+
+    func toggleClosed(_ id: String) {
+        if closedAlbums.remove(id) == nil { closedAlbums.insert(id) }
+    }
+
+    func moveAlbum(_ album: Roll, inside parent: String?) {
+        attempt { try session.moveRoll(album.id, toParent: parent) }
+        if let parent { closedAlbums.remove(parent) }
+    }
+
     func deleteAlbum(_ album: Roll) {
-        sheet = .confirm(Confirmation(title: "Delete the album “\(album.meta.name)”?", text: "Its items stay in your vault.", button: "Delete album") { [weak self] in
-            self?.attempt { try self?.session.deleteRoll(album.id, keepFrames: true) }
+        sheet = .confirm(Confirmation(title: "Delete the album “\(album.meta.name)”?", text: "Its items stay in your vault, and so do any albums inside it.", button: "Delete album") { [weak self] in
+            guard let self else { return }
+            attempt {
+                // Moved out first: deleting an album also takes the items out of the albums inside it.
+                for inner in self.children(of: album.id) { try self.session.moveRoll(inner.id, toParent: album.parentRollId) }
+                try self.session.deleteRoll(album.id, keepFrames: true)
+            }
         })
     }
 
@@ -531,8 +595,9 @@ final class LibraryModel: ObservableObject {
         guard !name.isEmpty else { return }
         attempt {
             switch prompt {
-            case .newAlbum(let ids):
-                let album = try session.createRoll(name: name)
+            case .newAlbum(let ids, let parent):
+                let album = try session.createRoll(name: name, parentRollId: parent)
+                if let parent { closedAlbums.remove(parent) }
                 if !ids.isEmpty { try session.move(try session.frames(ids: ids), toRoll: album.id) }
             case .renameAlbum(let id, _):
                 try session.updateRoll(id) { $0.name = name }

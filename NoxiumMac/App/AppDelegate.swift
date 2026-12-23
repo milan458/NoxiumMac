@@ -80,6 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func checkForUpdates() { Updater.shared.check() }
     @objc func addFiles() { windows?.show(); model?.library?.chooseFiles() }
     @objc func exportSelection() { model?.library?.exportSelected() }
+    @objc func toggleFavourite() { model?.library?.toggleFavouriteSelected() }
+    @objc func showFavourites() { model?.library?.show(.favourites) }
     @objc func newAlbum() { model?.library?.sheet = .prompt(.newAlbum(adding: [])) }
     @objc func lockVault() { model?.lock() }
     @objc func backUpNow() { model?.backup.runNow() }
@@ -101,6 +103,8 @@ extension AppDelegate: NSMenuItemValidation {
             return Updater.shared.canCheck
         case #selector(exportSelection):
             return model?.library?.selection.isEmpty == false
+        case #selector(toggleFavourite):
+            return model?.library.map { !$0.selection.isEmpty && $0.place != .deleted && $0.sheet == nil } == true
         case #selector(sortItems(_:)):
             item.state = model?.library?.sort == MainMenu.sorts[item.tag].0 ? .on : .off
             return model?.stage == .open

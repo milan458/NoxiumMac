@@ -69,7 +69,9 @@ struct ItemGrid: View {
     private var empty: some View {
         VStack(spacing: 8) {
             Text(emptyTitle).font(.system(size: 20, weight: .semibold)).foregroundStyle(Glass.text)
-            if library.search.isEmpty, library.place != .deleted {
+            if library.search.isEmpty, library.place == .favourites {
+                Text("Right-click an item and choose Add to Favourites.").font(.system(size: 14)).foregroundStyle(Glass.quiet)
+            } else if library.search.isEmpty, library.place != .deleted {
                 Text("Drop photos, videos or files anywhere in this window.").font(.system(size: 14)).foregroundStyle(Glass.quiet)
                 Button("Add files") { library.chooseFiles() }.buttonStyle(MainButton()).padding(.top, 12).disabled(library.importing != nil)
             } else if library.place == .deleted {
@@ -81,6 +83,7 @@ struct ItemGrid: View {
 
     private var emptyTitle: String {
         if !library.search.isEmpty { return "Nothing matches" }
+        if library.place == .favourites { return "No favourites yet" }
         return library.place == .deleted ? "Nothing deleted" : "Nothing here yet"
     }
 }
@@ -97,6 +100,7 @@ struct ItemMenu: View {
         } else {
             Button("Open") { library.open(frame) }
             Button("Export…") { library.export(frames) }
+            Button(frames.allSatisfy { library.isFavourite($0) } ? "Remove from Favourites" : "Add to Favourites") { library.toggleFavourite(frames) }
             AlbumMenu(library: library, frames: frames)
             Button("Rename…") { library.sheet = .prompt(.renameItem(id: frame.id, name: frame.meta.originalFilename)) }
             Divider()
@@ -109,9 +113,12 @@ struct AlbumMenu: View {
     @ObservedObject var library: LibraryModel
     var frames: [Frame]
 
+    /// Set in under the album that holds it. Menus drop ordinary leading spaces.
+    static func title(_ row: LibraryModel.AlbumRow) -> String { String(repeating: "\u{2003}", count: row.depth) + row.album.meta.name }
+
     var body: some View {
         Menu("Move to Album") {
-            ForEach(library.albums) { album in Button(album.meta.name) { library.move(frames, toAlbum: album.id) } }
+            ForEach(library.outline()) { place in Button(Self.title(place)) { library.move(frames, toAlbum: place.id) } }
             if !library.albums.isEmpty { Divider() }
             Button("New Album…") { library.sheet = .prompt(.newAlbum(adding: frames.map(\.id))) }
             if frames.contains(where: { $0.rollId != nil }) { Button("Remove from Album") { library.move(frames, toAlbum: nil) } }
@@ -134,12 +141,17 @@ struct ItemCell: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(shape)
+        .overlay(alignment: .topTrailing) {
+            if frame.meta.isFavourite {
+                Image(systemName: "heart.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Glass.text).shadow(color: .black.opacity(0.8), radius: 3).padding(11)
+            }
+        }
         .overlay { shape.strokeBorder(isSelected ? Glass.text : .white.opacity(0.10), lineWidth: isSelected ? 3 : 1) }
         .contentShape(shape)
         .task(id: frame.thumbRef) { image = await thumbnails.image(for: frame) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(frame.meta.originalFilename)
-        .accessibilityValue(Format.kindAndSize(frame))
+        .accessibilityValue(Format.kindAndSize(frame) + (frame.meta.isFavourite ? ", favourite" : ""))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .help(frame.meta.originalFilename)
     }

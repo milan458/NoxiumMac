@@ -30,6 +30,8 @@ struct ViewerView: View {
                     if viewer.frame.kind == .livePhoto {
                         IconButton(symbol: "livephoto", label: "Play Live Photo", isOn: viewer.liveVideo != nil) { viewer.toggleLive() }
                     }
+                    let isFavourite = library.isFavourite(viewer.frame)
+                    IconButton(symbol: isFavourite ? "heart.fill" : "heart", label: isFavourite ? "Remove from Favourites" : "Add to Favourites") { library.toggleFavourite([viewer.frame]) }
                     Menu { AlbumMenu(library: library, frames: [viewer.frame]) } label: { Image(systemName: "rectangle.stack").font(.system(size: 14, weight: .medium)) }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).foregroundStyle(Glass.text).frame(width: 40, height: 40).accessibilityLabel("Album").help("Album")
                     IconButton(symbol: "square.and.arrow.up", label: "Export") { library.export([viewer.frame]) }
