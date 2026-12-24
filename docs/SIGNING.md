@@ -4,7 +4,7 @@ The test builds on the Releases page aren't signed by Apple. A build for custome
 on Touch ID, which macOS only allows in a build made with an Apple profile.
 
 1. **Register the app.** developer.apple.com > Certificates, Identifiers & Profiles > Identifiers > + > App IDs > App.
-   Bundle ID, explicit: `com.milansharma.noxium.mac`. Leave iCloud and Push off.
+   Bundle ID, explicit: `com.milansharma.noxium.mac`. Leave Push off. For iCloud, see below.
 2. **Make the profile.** Profiles > + > Distribution > Developer ID, for that App ID and your existing Developer ID
    Application certificate. Download it.
 3. **Add the secrets.** This repo > Settings > Secrets and variables > Actions. GitHub doesn't show saved values, so use the original files.
@@ -26,6 +26,19 @@ key for Noxium, not one from another app.
 To copy a file as base64: `base64 -i FILE | pbcopy`
 
 Then run Actions > Release > Run workflow, and download `Noxium.dmg` from the finished run.
+
+## iCloud
+
+The Mac app has its own container and never uses the iPhone app's. Until the profile includes it, builds simply leave iCloud out.
+
+1. Identifiers > + > **iCloud Containers**: `iCloud.com.milansharma.noxium.mac`.
+2. Identifiers > App IDs > `com.milansharma.noxium.mac`: turn on **iCloud** (include CloudKit support), choose Edit and tick
+   only that container. Leave Push off.
+3. [CloudKit Console](https://icloud.developer.apple.com) > that container > **Development** > Schema > Import Schema: choose
+   `Config/CloudKitSchema.ckdb`. Then **Deploy Schema Changes** to Production. Fields can never be changed after this.
+4. Changing the App ID makes the old profile invalid. Make a new Developer ID profile and replace the `NOXIUM_MAC_PROFILE` secret.
+
+The Release log then says `iCloud: true`.
 
 ## Check on another Mac
 

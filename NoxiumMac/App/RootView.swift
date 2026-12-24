@@ -24,13 +24,13 @@ struct RootView: View {
     private var content: some View {
         switch model.stage {
         case .welcome: WelcomeView()
-        case .newPattern, .confirmPattern, .restore, .locked: LockView()
+        case .newPattern, .confirmPattern, .restore, .restoreFromCloud, .locked: LockView()
         case .words(let phrase): SaveWordsView(phrase: phrase)
         case .checkWords(let phrase): CheckWordsView(phrase: phrase)
-        case .chooseBackup: ChooseBackupView(backup: model.backup)
+        case .chooseBackup: ChooseBackupView(backup: model.backup, cloud: model.cloud)
         case .open:
             if let library = model.library {
-                LibraryView(library: library, backup: model.backup, window: window)
+                LibraryView(library: library, backup: model.backup, cloud: model.cloud, window: window)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
         case .broken(let reason):

@@ -98,6 +98,16 @@ public final class VaultSession: @unchecked Sendable {
         onChange?(.vault)
     }
 
+    /// Mac only: takes the wrapped keys and settings another Mac saved for this same vault.
+    /// Settings that don't open with this vault's key are refused, and nothing changes.
+    public func replaceRecord(_ new: VaultRecord) throws {
+        guard new.id == vaultId else { throw VaultError.vaultNotFound }
+        let newMeta = try MetaBox.open(VaultMeta.self, from: new.encryptedMeta, key: key, context: Contexts.vaultMeta)
+        try database.writer.write { try new.update($0) }
+        record = new
+        meta = newMeta
+    }
+
     // MARK: Rolls
 
     public func rolls() throws -> [Roll] {

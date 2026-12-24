@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.shared.start()
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) { model?.cloud.syncNow() }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         windows?.show()
         return false
@@ -84,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showFavourites() { model?.library?.show(.favourites) }
     @objc func newAlbum() { model?.library?.sheet = .prompt(.newAlbum(adding: [])) }
     @objc func lockVault() { model?.lock() }
-    @objc func backUpNow() { model?.backup.runNow() }
+    @objc func backUpNow() { model?.backup.runNow(); model?.cloud.syncNow() }
     @objc func showSettings() { windows?.show(); model?.library?.sheet = .settings }
     @objc func closeWindow() { windows?.close() }
     @objc func showWindow() { windows?.show() }

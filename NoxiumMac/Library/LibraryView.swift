@@ -5,13 +5,14 @@ struct LibraryView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var library: LibraryModel
     @ObservedObject var backup: BackupModel
+    @ObservedObject var cloud: CloudModel
     var window: WindowActions
     @State private var isDropping = false
 
     var body: some View {
         ZStack {
             HStack(spacing: 20) {
-                Sidebar(library: library, backup: backup, window: window).frame(width: 216)
+                Sidebar(library: library, backup: backup, cloud: cloud, window: window).frame(width: 216)
                 VStack(spacing: 18) {
                     TopBar(library: library)
                     ItemGrid(library: library)
@@ -77,6 +78,7 @@ private struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var library: LibraryModel
     @ObservedObject var backup: BackupModel
+    @ObservedObject var cloud: CloudModel
     var window: WindowActions
 
     var body: some View {
@@ -120,16 +122,23 @@ private struct Sidebar: View {
                 Button { library.sheet = .settings } label: { Label("Save recovery words", systemImage: "exclamationmark.triangle") }
                     .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Glass.warning).padding(12)
             }
-            Button { library.sheet = .settings } label: {
-                Label(backup.status, systemImage: backup.needsAttention ? "exclamationmark.triangle" : "externaldrive")
-                    .font(.system(size: 13)).foregroundStyle(backup.needsAttention ? Glass.warning : Glass.quiet)
-                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            VStack(spacing: 8) {
+                if cloud.isOn { status(cloud.status, "icloud", needsAttention: cloud.needsAttention).help("iCloud settings") }
+                status(backup.status, "externaldrive", needsAttention: backup.needsAttention).help("Backup settings")
             }
-            .buttonStyle(.plain).padding(.horizontal, 12).padding(.bottom, 14).padding(.top, 8)
-            .help("Backup settings")
+            .padding(.horizontal, 12).padding(.bottom, 14).padding(.top, 8)
         }
         .padding(.horizontal, 10)
         .card(radius: 22)
+    }
+
+    private func status(_ text: String, _ symbol: String, needsAttention: Bool) -> some View {
+        Button { library.sheet = .settings } label: {
+            Label(text, systemImage: needsAttention ? "exclamationmark.triangle" : symbol)
+                .font(.system(size: 13)).monospacedDigit().foregroundStyle(needsAttention ? Glass.warning : Glass.quiet)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func opener(_ album: Roll) -> some View {

@@ -38,12 +38,27 @@ for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Dev
     cp "$PROFILE_PATH" "$dir/$PROFILE_UUID.provisionprofile"
 done
 
+# iCloud is added only when the profile allows this app's own container, because macOS won't open an app that
+# claims more than its profile does.
+CONTAINER="iCloud.com.milansharma.noxium.mac"
+ENTITLEMENTS="$PWD/build/Noxium.entitlements"
+cp Config/Noxium.entitlements "$ENTITLEMENTS"
+HAS_ICLOUD=false
+if plist "$WORK/profile.plist" Entitlements:com.apple.developer.icloud-container-identifiers | grep -qx " *$CONTAINER"; then
+    HAS_ICLOUD=true
+    for step in "icloud-container-identifiers array" "icloud-container-identifiers:0 string $CONTAINER" \
+        "icloud-services array" "icloud-services:0 string CloudKit" "icloud-container-environment string Production"; do
+        /usr/libexec/PlistBuddy -c "Add :com.apple.developer.$step" "$ENTITLEMENTS"
+    done
+fi
+echo "iCloud: $HAS_ICLOUD"
+
 UPDATE_PUBLIC_KEY="$(swift scripts/update-public-key.swift "$UPDATE_KEY_PATH")"
 scripts/make-project.sh
 xcodebuild archive -project Noxium.xcodeproj -scheme Noxium -configuration Release \
     -destination 'generic/platform=macOS' -archivePath "$WORK/Noxium.xcarchive" \
     -derivedDataPath build/derived -onlyUsePackageVersionsFromResolvedFile NOXIUM_UPDATE_KEY="$UPDATE_PUBLIC_KEY" \
-    NOXIUM_PROFILE="$PROFILE_NAME" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+    NOXIUM_PROFILE="$PROFILE_NAME" NOXIUM_ENTITLEMENTS="$ENTITLEMENTS" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 ditto "$WORK/Noxium.xcarchive/Products/Applications/Noxium.app" "$APP"
 
 # Xcode signs Sparkle but not the helpers inside it, and Apple won't notarise those. Sign it all again.
@@ -60,7 +75,15 @@ codesign -d --entitlements - --xml "$APP" > "$WORK/entitlements.plist"
 [[ "$(plist "$APP/Contents/Info.plist" SUPublicEDKey)" == "$UPDATE_PUBLIC_KEY" ]] || fail "the app has the wrong update key"
 [[ "$(plist "$APP/Contents/Info.plist" SUFeedURL)" == https://* ]] || fail "the update feed must use https"
 [[ "$(plist "$WORK/entitlements.plist" com.apple.security.cs.disable-library-validation)" != "true" ]] || fail "library validation is off"
-if grep -q "icloud\|aps-environment" "$WORK/entitlements.plist"; then fail "stage 1 must not have iCloud or push"; fi
+if grep -q "aps-environment" "$WORK/entitlements.plist"; then fail "the Mac app must not have push"; fi
+# Its own container and nothing else: never the iPhone app's.
+CONTAINERS="$(python3 -c 'import plistlib,sys; print(*plistlib.load(open(sys.argv[1], "rb")).get("com.apple.developer.icloud-container-identifiers", []))' "$WORK/entitlements.plist")"
+if $HAS_ICLOUD; then
+    [[ "$CONTAINERS" == "$CONTAINER" ]] || fail "the app has the wrong iCloud containers: $CONTAINERS"
+    [[ "$(plist "$WORK/entitlements.plist" com.apple.developer.icloud-container-environment)" == "Production" ]] || fail "iCloud must use Production"
+else
+    ! grep -q "icloud" "$WORK/entitlements.plist" || fail "the app has iCloud but its profile doesn't"
+fi
 
 notarize() {
     local auth=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")

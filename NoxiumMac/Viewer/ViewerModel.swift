@@ -20,6 +20,8 @@ final class ViewerModel: ObservableObject {
     }
 
     let frame: Frame
+    /// Its file was still in iCloud when this was opened.
+    let isWaiting: Bool
     @Published private(set) var content: Content = .loading
     @Published var showsDetails = false
 
@@ -34,6 +36,7 @@ final class ViewerModel: ObservableObject {
     init(frame: Frame, session: VaultSession) {
         self.frame = frame
         self.session = session
+        isWaiting = frame.syncState == .remoteOnly && !session.isOriginalAvailable(frame)
     }
 
     private var type: UTType { UTType(frame.meta.uti) ?? .data }
@@ -41,6 +44,10 @@ final class ViewerModel: ObservableObject {
     func load(onQuickLook: @escaping () -> Void) {
         let session = session
         let frame = frame
+        guard !isWaiting else {
+            content = .failed("Downloading from iCloud. It opens here when it's ready.")
+            return
+        }
         do {
             if frame.kind == .video || type.conforms(to: .audiovisualContent) {
                 let loader = try session.videoLoader(for: frame)

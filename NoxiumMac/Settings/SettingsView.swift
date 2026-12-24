@@ -7,6 +7,7 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var library: LibraryModel
     @ObservedObject var backup: BackupModel
+    @ObservedObject var cloud: CloudModel
     @ObservedObject var licence: LicenceModel
     @ObservedObject var preferences: Preferences
     @ObservedObject private var hotKeys = HotKeys.shared
@@ -24,6 +25,7 @@ struct SettingsView: View {
             .padding(.bottom, 18)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    if cloud.isAvailable { cloudSection }
                     backupSection
                     openingSection
                     vaultsSection
@@ -40,6 +42,18 @@ struct SettingsView: View {
     }
 
     // MARK: Sections
+
+    private var cloudSection: some View {
+        section("iCloud", note: "Only for the vault you're in. It works with Noxium on your other Macs, not on iPhone.") {
+            row("Keep this vault in iCloud", cloud.isOn ? cloud.detail : "Encrypted, and the same on every Mac you open it on", isWarning: cloud.isOn && cloud.needsAttention) {
+                Toggle("Keep this vault in iCloud", isOn: Binding(get: { cloud.isOn }, set: { library.confirmICloud($0) })).labelsHidden().toggleStyle(.switch).tint(.gray).disabled(cloud.isChanging)
+            }
+            if cloud.isOn {
+                line
+                row("Delete the iCloud copy", "Turns iCloud off and deletes what's there. This Mac keeps its copy.") { small("Delete…") { library.confirmDeleteICloudCopy() }.disabled(cloud.isChanging) }
+            }
+        }
+    }
 
     private var backupSection: some View {
         section("Backup", note: "The copy is encrypted. It updates soon after each change while the drive is connected.") {
@@ -128,7 +142,7 @@ struct SettingsView: View {
                 Text("Files, names, dates and places are encrypted on this Mac with AES-256. Your pattern is never stored.")
                 Text("If you lose both the pattern and the recovery words, nobody can open the vault, including us.")
                 Text("Someone who can look closely at this Mac's disk may be able to tell that more than one vault exists. They still can't open them.")
-                Text("Noxium goes online only to check a licence and look for updates.")
+                Text("Noxium goes online only to check a licence, look for updates, and use iCloud if you turn it on.")
             }
             .font(.system(size: 13)).foregroundStyle(Glass.text).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading).padding(16)

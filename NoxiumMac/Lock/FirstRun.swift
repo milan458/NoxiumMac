@@ -19,6 +19,7 @@ struct WelcomeView: View {
                 HStack(spacing: 12) {
                     Button("Draw a pattern") { model.startNewPattern() }.buttonStyle(MainButton(height: 48)).keyboardShortcut(.defaultAction)
                     Button("Open a backup") { model.chooseBackupToOpen() }.buttonStyle(QuietButton(height: 48))
+                    if model.cloud.isAvailable { Button("iCloud") { model.startFromCloud() }.buttonStyle(QuietButton(height: 48)).help("Open a vault from another Mac").accessibilityLabel("Open from iCloud") }
                 }
                 .disabled(model.isBusy)
                 .padding(.top, 32)
@@ -151,10 +152,12 @@ struct CheckWordsView: View {
 struct ChooseBackupView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var backup: BackupModel
+    @ObservedObject var cloud: CloudModel
 
     var body: some View {
         SetupPage(title: "Choose where to back up",
-                  detail: "This Mac has the only copy of your vault. Pick a drive or folder and Noxium keeps an encrypted copy there. Another drive is safest.") {
+                  detail: "This Mac has the only copy of your vault. Pick a drive or folder and Noxium keeps an encrypted copy there. Another drive is safest."
+                    + (cloud.isAvailable ? " iCloud keeps one too, and shares the vault with your other Macs." : "")) {
             HStack(spacing: 14) {
                 Image(systemName: "externaldrive").font(.system(size: 22)).foregroundStyle(Glass.text)
                 VStack(alignment: .leading, spacing: 3) {
@@ -167,6 +170,7 @@ struct ChooseBackupView: View {
             if let problem = backup.problem { Text(problem).font(.system(size: 13)).foregroundStyle(Glass.warning) }
         } buttons: {
             Button("Not now") { model.finishSetup() }.buttonStyle(QuietButton())
+            if cloud.isAvailable { Button("Use iCloud") { model.finishSetup(usingICloud: true) }.buttonStyle(QuietButton()) }
             Button("Choose a folder") { if backup.chooseFolder() { model.finishSetup() } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
         }
     }

@@ -92,6 +92,24 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 - [ ] On another Mac, or a new user account on this one: choose Open a backup, pick the folder and draw the pattern.
       Everything is there
 
+## iCloud
+
+Only in signed builds with iCloud. Use a **separate Apple Account** and a throwaway vault, on two Macs or two user accounts.
+
+- [ ] It's off at first. Settings > Keep this vault in iCloud explains what is sent, then turns on
+- [ ] Add photos and a video over 1 GB: the sidebar counts down to "iCloud is up to date"
+- [ ] Lock during a large upload, wait, and unlock: it carried on
+- [ ] On the second Mac choose iCloud on the first screen and draw the pattern: thumbnails come first, then the files
+- [ ] Open a file that hasn't downloaded yet: it's fetched next and opens by itself
+- [ ] Rename, favourite and move items on both Macs, one of them offline: both end up the same within about a minute
+- [ ] Delete an item for good on one: on the other it's in Recently Deleted
+- [ ] Change the pattern on one, then draw the new one on the other while it's locked: it opens
+- [ ] Sign in to a different Apple Account: nothing is sent, and Settings says why
+- [ ] Turn iCloud off, change something, turn it on again: both changes are kept
+- [ ] Delete the iCloud copy on one Mac: the other keeps its files, says the copy was deleted, and doesn't send it again
+- [ ] **Last:** set an emergency pattern with "Also delete those vaults from iCloud", lock and draw it: the iCloud copy goes too,
+      and the old pattern opens nothing on this Mac
+
 ## Settings and accessibility
 
 - [ ] Change the pattern: the old one stops working

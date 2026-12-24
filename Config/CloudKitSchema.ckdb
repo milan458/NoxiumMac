@@ -1,0 +1,54 @@
+// The record types for iCloud.com.milansharma.noxium.mac. See CloudFormat.swift for what they hold.
+// Import into Development, then deploy to Production. Fields can be added later, but never changed or removed.
+DEFINE SCHEMA
+
+    RECORD TYPE Users (
+        roles LIST<INT64>,
+        GRANT WRITE TO "_creator",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Vault (
+        wrapped BYTES,
+        nonce BYTES,
+        altWrapped BYTES,
+        altNonce BYTES,
+        kdf BYTES,
+        meta BYTES,
+        proof BYTES,
+        copyId STRING,
+        version INT64,
+        updatedAt TIMESTAMP,
+        GRANT READ, WRITE TO "_creator"
+    );
+
+    RECORD TYPE Album (
+        meta BYTES,
+        parent STRING,
+        position DOUBLE,
+        updatedAt TIMESTAMP,
+        GRANT READ, WRITE TO "_creator"
+    );
+
+    RECORD TYPE Item (
+        kind STRING,
+        album STRING,
+        position DOUBLE,
+        deletedAt TIMESTAMP,
+        meta BYTES,
+        updatedAt TIMESTAMP,
+        fileRef STRING,
+        fileBytes INT64,
+        thumbRef STRING,
+        thumbBytes INT64,
+        pairedBytes INT64,
+        partSize INT64,
+        byteSize INT64,
+        GRANT READ, WRITE TO "_creator"
+    );
+
+    RECORD TYPE Part (
+        file ASSET,
+        bytes INT64,
+        GRANT READ, WRITE TO "_creator"
+    );

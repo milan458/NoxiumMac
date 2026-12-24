@@ -15,6 +15,7 @@ final class AppModel: ObservableObject {
         case checkWords(String)
         case chooseBackup
         case restore
+        case restoreFromCloud
         case locked
         case open
         case broken(String)
@@ -35,6 +36,7 @@ final class AppModel: ObservableObject {
     let licence: LicenceModel
     let backup: BackupModel
     let inbox: SealedInbox
+    let cloud: CloudModel
 
     private(set) var manager: VaultManager?
     private let root: URL
@@ -48,7 +50,7 @@ final class AppModel: ObservableObject {
 
     static let idleLimit: TimeInterval = 5 * 60
 
-    init(root: URL? = nil, defaults: UserDefaults = .standard, kdfParams: KDFParams = .standard) {
+    init(root: URL? = nil, defaults: UserDefaults = .standard, kdfParams: KDFParams = .standard, iCloud: CloudDatabase? = CloudModel.system()) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         self.root = root ?? support.appendingPathComponent("Noxium", isDirectory: true)
         self.kdfParams = kdfParams
@@ -56,7 +58,9 @@ final class AppModel: ObservableObject {
         licence = LicenceModel(defaults: defaults)
         backup = BackupModel(defaults: defaults)
         inbox = SealedInbox(root: self.root.appendingPathComponent("Inbox", isDirectory: true))
+        cloud = CloudModel(database: iCloud, root: self.root.appendingPathComponent("Cloud", isDirectory: true))
         backup.manager = { [weak self] in self?.manager }
+        cloud.manager = { [weak self] in self?.manager }
         openLibrary()
         let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lockIfIdle() }
@@ -70,6 +74,8 @@ final class AppModel: ObservableObject {
             try? FileManager.default.removeItem(at: stagingURL)
             let manager = try MacVault.manager(in: libraryURL, kdfParams: kdfParams)
             self.manager = manager
+            let vaults = cloud.vaults
+            manager.onVaultErased = { vaults?.erased($0) }
             stage = manager.hasAnyVault ? .locked : .welcome
             lockedUntil = manager.lockoutStatus().lockedUntil
             hasTouchIDKey = TouchID.hasKey
@@ -97,6 +103,8 @@ final class AppModel: ObservableObject {
             reject("Those didn't match. Draw a new pattern.")
         case .restore:
             finishRestore(.pattern(pattern))
+        case .restoreFromCloud:
+            openFromCloud(.pattern(pattern))
         case .locked:
             unlock(.pattern(pattern))
         default:
@@ -155,10 +163,11 @@ final class AppModel: ObservableObject {
         run { try manager.setPassphrase(of: session, to: phrase) } then: { self.stage = .chooseBackup }
     }
 
-    func finishSetup() {
+    func finishSetup(usingICloud: Bool = false) {
         guard let session = newVault else { return }
         newVault = nil
         show(session)
+        if usingICloud { library?.turnOnICloud() }
     }
 
     // MARK: Unlock
@@ -166,15 +175,22 @@ final class AppModel: ObservableObject {
     func unlock(_ secret: UnlockSecret) {
         guard let manager else { return }
         let erased = ErasedLog()
-        manager.onVaultErased = { erased.add($0.vaultId) }
+        let vaults = cloud.vaults
+        manager.onVaultErased = { erased.add($0.vaultId); vaults?.erased($0) }
         let inbox = inbox
+        let looksInCloud = cloud.canLookUp
         isBusy = true
         message = ""
         Task {
             defer { isBusy = false }
             do {
                 let session = try await Task.detached(priority: .userInitiated) {
-                    let session = try manager.unlock(secret)
+                    let session: VaultSession
+                    do { session = try manager.unlock(secret) } catch VaultError.wrongPattern where looksInCloud {
+                        // A vault, or a new pattern, from another Mac. It counts as one wrong try either way.
+                        guard let vaults, await Self.bring(secret, vaults, manager) else { throw VaultError.wrongPattern }
+                        session = try manager.unlock(secret)
+                    }
                     if !erased.isEmpty {
                         inbox.wipe()
                         try? MacVault.renewIdentity(manager)
@@ -186,6 +202,7 @@ final class AppModel: ObservableObject {
                     try? TouchID.remove()
                     // Copies on the backup drive stay as they are, as the setup screen says.
                     backup.forget()
+                    cloud.stop(erased.all)
                 }
                 pad = .right
                 try? await Task.sleep(for: .milliseconds(250))
@@ -199,6 +216,53 @@ final class AppModel: ObservableObject {
             } catch {
                 reject(error.localizedDescription)
             }
+        }
+    }
+
+    /// Gives up after a few seconds: the pad shouldn't wait for a slow connection.
+    nonisolated private static func bring(_ secret: UnlockSecret, _ vaults: CloudVaults, _ manager: VaultManager) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask { (try? await vaults.bring(secret, to: manager)) ?? false }
+            group.addTask { try? await Task.sleep(for: .seconds(12)); return false }
+            defer { group.cancelAll() }
+            return await group.next() ?? false
+        }
+    }
+
+    // MARK: Open from iCloud, on a Mac with no vaults yet
+
+    func startFromCloud() {
+        guard let vaults = cloud.vaults, !isBusy else { return }
+        isBusy = true
+        message = ""
+        Task {
+            defer { isBusy = false }
+            do {
+                if try await vaults.hasAny() { stage = .restoreFromCloud } else { message = "There's no Noxium vault in this iCloud account yet." }
+            } catch { message = CloudModel.problem(for: error).text }
+        }
+    }
+
+    func openFromCloud(_ secret: UnlockSecret) {
+        guard let vaults = cloud.vaults, let manager, !isBusy else { return }
+        if let until = manager.lockoutStatus().lockedUntil, until > Date() {
+            reject("Too many tries. Try again in \(Format.length(until.timeIntervalSinceNow)).")
+            return
+        }
+        isBusy = true
+        message = ""
+        Task {
+            defer { isBusy = false }
+            do {
+                let session = try await Task.detached(priority: .userInitiated) { () -> VaultSession? in
+                    guard try await vaults.bring(secret, to: manager) else {
+                        try manager.recordFailedAttempt()
+                        return nil
+                    }
+                    return try manager.unlock(secret)
+                }.value
+                if let session { show(session) } else { reject(secret.isPhrase ? "Those words don't open anything in iCloud" : "That pattern doesn't open anything in iCloud") }
+            } catch { reject(CloudModel.problem(for: error).text) }
         }
     }
 
@@ -263,13 +327,14 @@ final class AppModel: ObservableObject {
     }
 
     /// After a vault was erased from Settings.
-    func vaultErased(wasMain: Bool) {
+    func vaultErased(_ id: String, wasMain: Bool) {
         if wasMain {
             inbox.wipe()
             try? TouchID.remove()
         }
         lock()
         backup.changed()
+        cloud.stop([id])
     }
 
     // MARK: Open a backup
@@ -340,7 +405,7 @@ final class AppModel: ObservableObject {
         case VaultError.patternTooShort: return "Draw at least \(BoltPattern.minimumBolts) bolts."
         case VaultError.frameLimitReached(let limit): return "The free version holds \(limit) photos and files."
         case VaultError.videoLimitReached(let limit): return "The free version holds \(limit) videos."
-        case VaultError.fileMissing: return "This file is missing from the vault."
+        case VaultError.fileMissing: return "This file isn't on this Mac. If iCloud is on, it may still be downloading."
         case OriginalError.notARegularFile: return "Only ordinary files can be added, not links."
         case OriginalError.doesNotMatch: return "The encrypted copy didn't match, so it was removed. Your original is untouched."
         case OriginalError.changedSinceCheck: return "The file changed after it was checked, so it was left alone."
@@ -359,7 +424,8 @@ private final class ErasedLog: @unchecked Sendable {
     private let lock = NSLock()
     private var ids: [String] = []
     func add(_ id: String) { lock.lock(); ids.append(id); lock.unlock() }
-    var isEmpty: Bool { lock.lock(); defer { lock.unlock() }; return ids.isEmpty }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return ids }
+    var isEmpty: Bool { all.isEmpty }
 }
 
 extension UnlockSecret {

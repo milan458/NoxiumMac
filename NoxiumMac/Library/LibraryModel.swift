@@ -111,11 +111,14 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var toast: String?
     @Published private(set) var viewer: ViewerModel?
     @Published private(set) var hasRecoveryWords: Bool
+    /// Goes up when files arrive from iCloud, so thumbnails that weren't there yet are tried again.
+    @Published private(set) var arrivals = 0
 
     /// Columns in the grid, for moving up and down with the arrow keys.
     var columns = 4
     private var anchor: String?
     private var isClosed = false
+    private var arriving: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
 
     init(session: VaultSession, app: AppModel) {
@@ -131,10 +134,11 @@ final class LibraryModel: ObservableObject {
     var isPlaying: Bool { viewer?.isPlaying == true }
 
     func start() {
-        session.onChange = { [weak self] _ in Task { @MainActor in self?.app.backup.changed() } }
+        session.onChange = { [weak self] _ in Task { @MainActor in self?.app.backup.changed(); self?.app.cloud.changed() } }
         _ = try? session.purgeExpired()
         reload()
         app.backup.changed()
+        app.cloud.opened(session, arrived: { [weak self] in self?.arrived() }, copyIsGone: { [weak self] in self?.copyIsGone() })
         collectSealedFiles()
     }
 
@@ -142,6 +146,8 @@ final class LibraryModel: ObservableObject {
     func close() {
         isClosed = true
         session.onChange = nil
+        app.cloud.closed()
+        arriving?.cancel()
         viewer?.close()
         viewer = nil
         thumbnails.clear()
@@ -336,6 +342,7 @@ final class LibraryModel: ObservableObject {
         let viewer = ViewerModel(frame: frame, session: session)
         viewer.showsDetails = showsDetails
         self.viewer = viewer
+        if viewer.isWaiting { app.cloud.want(frame.id) }
         viewer.load { [weak self] in
             if self?.app.preferences.shouldExplain("quickLook") == true {
                 self?.say("macOS needs a temporary decrypted copy to show this kind of file. Noxium deletes it when you close it or lock.")
@@ -528,7 +535,7 @@ final class LibraryModel: ObservableObject {
 
     func confirmErase(_ frames: [Frame]) {
         sheet = .confirm(Confirmation(title: "Delete \(frames.count == 1 ? "this item" : "\(frames.count) items") for good?",
-                                      text: "This can't be undone. They also leave your backup the next time it runs.",
+                                      text: "This can't be undone. They also leave your backup the next time it runs." + (app.cloud.isOn ? " On your other Macs they move to Recently Deleted." : ""),
                                       button: "Delete for good") { [weak self] in
             self?.closeViewer()
             self?.attempt { try self?.session.eraseNow(frames.map(\.id)) }
@@ -615,7 +622,7 @@ final class LibraryModel: ObservableObject {
     // MARK: Settings
 
     /// Returns a message when the pattern can't be used.
-    func setPattern(_ pattern: BoltPattern, for purpose: PatternPurpose) async -> String? {
+    func setPattern(_ pattern: BoltPattern, for purpose: PatternPurpose, erasingICloud: Bool = false) async -> String? {
         guard let manager else { return nil }
         let session = session
         let isLimited = !app.licence.isLicensed
@@ -628,7 +635,9 @@ final class LibraryModel: ObservableObject {
                     if isLimited, manager.otherVaultCount(excluding: session.vaultId) >= FreeLimits.decoys { throw LimitReached() }
                     try MacVault.create(manager, pattern: pattern, role: .decoy).close()
                 case .emergency:
-                    try MacVault.create(manager, pattern: pattern, role: .duress).close()
+                    let empty = try MacVault.create(manager, pattern: pattern, role: .duress)
+                    if erasingICloud { try empty.updateMeta { $0.duressScope = .deviceAndICloud } }
+                    empty.close()
                 }
             }.value
             sheet = nil
@@ -665,18 +674,78 @@ final class LibraryModel: ObservableObject {
 
     func confirmEraseVault() {
         sheet = .confirm(Confirmation(title: "Erase this vault?",
-                                      text: "Everything in the vault you're in now is deleted from this Mac for good. A backup keeps its copy only until it next runs.",
+                                      text: "Everything in the vault you're in now is deleted from this Mac for good. A backup keeps its copy only until it next runs."
+                                          + (app.cloud.isOn ? " The iCloud copy stays. To delete that too, cancel and choose Delete the iCloud copy first." : ""),
                                       button: "Erase this vault") { [weak self] in
             guard let self, let manager = self.manager else { return }
             let wasMain = self.isMain
             do {
                 try manager.eraseVault(id: self.session.vaultId, deleteFromICloud: false)
                 try manager.database.compact()
-                self.app.vaultErased(wasMain: wasMain)
+                self.app.vaultErased(self.session.vaultId, wasMain: wasMain)
             } catch {
                 self.say(AppModel.text(for: error))
             }
         })
+    }
+
+    // MARK: iCloud
+
+    func confirmICloud(_ on: Bool) {
+        if on {
+            sheet = .confirm(Confirmation(title: "Keep this vault in iCloud?",
+                                          text: "An encrypted copy goes to your own iCloud and uses its storage. Open it on another Mac with the same pattern, and both stay the same. Apple and Noxium can't open it, but Apple can tell how many items there are, whether each is a photo, video or file, how big they are and when they change.",
+                                          button: "Turn on") { [weak self] in self?.turnOnICloud() })
+        } else {
+            sheet = .confirm(Confirmation(title: "Turn off iCloud for this vault?",
+                                          text: "This Mac stops syncing and keeps everything it has. The iCloud copy stays as it is now, for your other Macs.",
+                                          button: "Turn off") { [weak self] in self?.turnOffICloud(deletingCopy: false) })
+        }
+    }
+
+    func confirmDeleteICloudCopy() {
+        sheet = .confirm(Confirmation(title: "Delete the iCloud copy?",
+                                      text: "This vault's encrypted copy is deleted from iCloud for good. This Mac keeps the vault. Your other Macs keep what they have and stop syncing.",
+                                      button: "Delete the copy") { [weak self] in self?.turnOffICloud(deletingCopy: true) })
+    }
+
+    func turnOnICloud() {
+        Task {
+            let problem = await app.cloud.turnOn()
+            if !isClosed { say(problem ?? "iCloud is on for this vault") }
+        }
+    }
+
+    func turnOffICloud(deletingCopy: Bool) {
+        Task {
+            let problem = await app.cloud.turnOff(deletingCopy: deletingCopy)
+            if !isClosed { say(problem ?? (deletingCopy ? "The iCloud copy will be deleted as soon as this Mac is online" : "iCloud is off for this vault")) }
+        }
+    }
+
+    /// Files and changes from another Mac. They come in bursts, so the list is refreshed every so often.
+    private func arrived() {
+        guard arriving == nil, !isClosed else { return }
+        arriving = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !isClosed else { return }
+            arriving = nil
+            reload()
+            arrivals += 1
+            hasRecoveryWords = session.record.altWrappedVaultKey != nil
+            if let viewer, viewer.isWaiting, let frame = frames.first(where: { $0.id == viewer.frame.id }), session.isOriginalAvailable(frame) {
+                closeViewer()
+                open(frame)
+            }
+        }
+    }
+
+    private func copyIsGone() {
+        guard !isClosed else { return }
+        reload()
+        sheet = .confirm(Confirmation(title: "This vault's iCloud copy was deleted",
+                                      text: "It was deleted on another Mac or in iCloud settings. This Mac still has its own copy, and iCloud is now off for this vault. Cancel to keep it here, or erase it from this Mac too.",
+                                      button: "Erase from this Mac…") { [weak self] in self?.confirmEraseVault() })
     }
 
     func checkVault() {

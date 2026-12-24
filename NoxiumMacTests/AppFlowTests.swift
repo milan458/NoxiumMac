@@ -36,8 +36,8 @@ final class AppFlowTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private func makeModel(_ name: String = "Mac") -> AppModel {
-        AppModel(root: folder.appendingPathComponent(name), defaults: defaults, kdfParams: KDFParams(opsLimit: 1, memLimit: 8 * 1024 * 1024))
+    private func makeModel(_ name: String = "Mac", iCloud: CloudDatabase? = nil) -> AppModel {
+        AppModel(root: folder.appendingPathComponent(name), defaults: defaults, kdfParams: KDFParams(opsLimit: 1, memLimit: 8 * 1024 * 1024), iCloud: iCloud)
     }
 
     private func open(_ model: AppModel) {
@@ -394,6 +394,110 @@ final class AppFlowTests: XCTestCase {
     }
 
     /// Only for looking at: the pad with a pattern on it, and the menu bar panel.
+    func testICloudBetweenTwoMacs() async throws {
+        let iCloud = MemoryCloud()
+        func settled(_ model: AppModel) async throws {
+            model.cloud.syncNow()
+            try await wait("iCloud") { !model.cloud.isSyncing && model.cloud.status == "iCloud is up to date" }
+        }
+        // The first Mac.
+        let one = makeModel("One", iCloud: iCloud)
+        open(one)
+        try await shot("30-welcome-icloud")
+        _ = try await setUpVault(one)
+        var first = try XCTUnwrap(one.library)
+        XCTAssertFalse(one.cloud.isOn)
+        try await add(try await samples(), to: first)
+        first.closeSheet()
+        XCTAssertTrue(iCloud.zoneNames.isEmpty)
+        first.confirmICloud(true)
+        try await shot("31-turn-on-icloud")
+        guard case .confirm(let question) = first.sheet else { return XCTFail("no question") }
+        first.closeSheet()
+        question.action()
+        try await wait("iCloud turning on") { one.cloud.isOn }
+        try await settled(one)
+        XCTAssertEqual(iCloud.names("Item").count, 11)
+        first.sheet = .settings
+        try await shot("32-icloud-settings")
+        first.closeSheet()
+
+        // The second Mac, with nothing on it.
+        windows?.window.orderOut(nil)
+        let two = makeModel("Two", iCloud: iCloud)
+        open(two)
+        two.startFromCloud()
+        try await wait("the pad for iCloud") { two.stage == .restoreFromCloud }
+        try await shot("33-open-from-icloud")
+        try await draw(decoy, two)
+        try await wait("a wrong pattern") { two.pad == .wrong }
+        var second = try await unlock(main, two)
+        try await settled(two)
+        try await wait("everything arriving") { second.count(.all) == 11 && second.visible.allSatisfy { $0.syncState == .sealed } }
+        try await shot("34-second-mac")
+        second.open(second.visible[0])
+        XCTAssertEqual(second.viewer?.isWaiting, false)
+        second.closeViewer()
+
+        // A change on each.
+        let item = second.visible[2]
+        second.toggleFavourite([item])
+        first.answer(.renameItem(id: item.id, name: item.meta.originalFilename), with: "Renamed.png")
+        try await settled(two)
+        try await settled(one)
+        try await settled(two)
+        try await wait("both changes on both Macs") {
+            [first, second].allSatisfy { library in library.visible.contains { $0.id == item.id && $0.meta.isFavourite && $0.meta.originalFilename == "Renamed.png" } }
+        }
+
+        // A new pattern made on the first opens the second, even while it's locked.
+        let changed = await first.setPattern(other, for: .change)
+        XCTAssertNil(changed)
+        try await settled(one)
+        two.lock()
+        XCTAssertFalse(two.cloud.isOn)
+        second = try await unlock(other, two)
+        XCTAssertEqual(second.count(.all), 11)
+
+        // The emergency pattern leaves nothing on the second Mac that could fetch the vault again.
+        second.sheet = .pattern(.emergency)
+        try await shot("35-emergency-icloud")
+        second.closeSheet()
+        let problem = await second.setPattern(emergency, for: .emergency)
+        XCTAssertNil(problem)
+        two.lock()
+        second = try await unlock(emergency, two)
+        XCTAssertEqual(second.count(.all), 0)
+        XCTAssertFalse(two.cloud.canLookUp)
+        two.lock()
+        try await draw(other, two)
+        try await wait("the old pattern failing") { two.pad == .wrong }
+        XCTAssertEqual(iCloud.zoneNames.count, 1)
+
+        // The copy is deleted somewhere else: this Mac keeps its files and doesn't send them again.
+        windows?.window.orderOut(nil)
+        windows = WindowController(model: one)
+        windows?.show()
+        try await iCloud.deleteZone(iCloud.zoneNames[0])
+        one.cloud.syncNow()
+        try await wait("noticing") { !one.cloud.isOn && first.sheet != nil }
+        try await shot("36-copy-deleted")
+        first.closeSheet()
+        XCTAssertEqual(first.count(.all), 11)
+        XCTAssertTrue(iCloud.zoneNames.isEmpty)
+
+        // On again, then deleted from here.
+        first.turnOnICloud()
+        try await wait("iCloud turning on again") { one.cloud.isOn }
+        try await settled(one)
+        XCTAssertEqual(iCloud.names("Item").count, 11)
+        first.turnOffICloud(deletingCopy: true)
+        try await wait("the copy going") { iCloud.zoneNames.isEmpty && !one.cloud.isOn }
+        one.lock()
+        first = try await unlock(other, one)
+        XCTAssertEqual(first.count(.all), 11)
+    }
+
     func testFavouritesAndAlbumsInsideAlbums() async throws {
         let model = makeModel()
         open(model)

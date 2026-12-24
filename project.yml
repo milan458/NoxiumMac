@@ -37,7 +37,9 @@ targets:
         PRODUCT_MODULE_NAME: NoxiumMac
         PRODUCT_BUNDLE_IDENTIFIER: com.milansharma.noxium.mac
         DEVELOPMENT_TEAM: 6DJM927Z95
-        CODE_SIGN_ENTITLEMENTS: Config/Noxium.entitlements
+        # scripts/release.sh adds iCloud when the profile allows it.
+        NOXIUM_ENTITLEMENTS: Config/Noxium.entitlements
+        CODE_SIGN_ENTITLEMENTS: "$(NOXIUM_ENTITLEMENTS)"
         ENABLE_HARDENED_RUNTIME: YES
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Config/Info.plist
@@ -61,7 +63,7 @@ targets:
   NoxiumMacTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [NoxiumMacTests]
+    sources: [NoxiumMacTests, Packages/NoxiumKit/Tests/MacCoreTests/MemoryCloud.swift]
     dependencies:
       - target: NoxiumMac
     settings:

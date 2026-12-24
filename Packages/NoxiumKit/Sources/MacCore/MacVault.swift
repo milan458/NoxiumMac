@@ -22,8 +22,8 @@ public enum MacVault {
         return manager
     }
 
-    /// The shared code marks new vaults as backed up to iCloud, which queues every item for an upload.
-    /// This app has no iCloud, so that is turned off. The field already exists: the format is unchanged.
+    /// The shared code marks new vaults as backed up to iCloud. Here that is off until the person turns
+    /// it on (`CloudVaults.turnOn`). The field already exists: the format is unchanged.
     public static func create(_ manager: VaultManager, pattern: BoltPattern, name: String = "Noxium", role: VaultRole) throws -> VaultSession {
         let session = try manager.createVault(pattern: pattern, name: name, role: role)
         try session.updateMeta { meta in

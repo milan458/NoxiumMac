@@ -22,7 +22,7 @@ struct LockView: View {
             .padding(.bottom, 12)
 
             if usesWords {
-                WordsEntry { model.stage == .restore ? model.finishRestore(.passphrase($0)) : model.unlock(.passphrase($0)) }
+                WordsEntry(onDone: useWords)
                     .frame(width: PatternPad.side, height: PatternPad.side)
             } else {
                 PatternPad(state: model.pad, isEnabled: !model.isBusy) { model.drew($0) }
@@ -42,11 +42,20 @@ struct LockView: View {
         .onChange(of: model.stage) { usesWords = false }
     }
 
+    private func useWords(_ words: String) {
+        switch model.stage {
+        case .restore: model.finishRestore(.passphrase(words))
+        case .restoreFromCloud: model.openFromCloud(.passphrase(words))
+        default: model.unlock(.passphrase(words))
+        }
+    }
+
     private var step: Int {
         switch model.stage {
         case .newPattern: return 1
         case .confirmPattern: return 2
         case .restore: return 3
+        case .restoreFromCloud: return 4
         default: return 0
         }
     }
@@ -55,6 +64,7 @@ struct LockView: View {
         switch model.stage {
         case .confirmPattern: return "Draw it again"
         case .restore: return "Open your backup"
+        case .restoreFromCloud: return "Open from iCloud"
         case .newPattern: return "Draw a new pattern"
         default: return usesWords ? "Use recovery phrase" : "Draw your pattern"
         }
@@ -64,7 +74,7 @@ struct LockView: View {
         switch model.stage {
         case .newPattern: return "Join at least 6 bolts"
         case .confirmPattern: return "To make sure you'll remember it"
-        case .restore: return "Draw the pattern that opened that vault"
+        case .restore, .restoreFromCloud: return "Draw the pattern that opened that vault"
         default: return usesWords ? "Type your 8 words in order" : "Each pattern you set opens its own vault"
         }
     }
@@ -74,7 +84,7 @@ struct LockView: View {
         switch model.stage {
         case .newPattern, .confirmPattern:
             Button("Back") { model.startOver() }.buttonStyle(QuietButton(height: 44))
-        case .restore:
+        case .restore, .restoreFromCloud:
             HStack(spacing: 12) {
                 Button("Back") { model.startOver() }.buttonStyle(QuietButton(height: 44))
                 Button(usesWords ? "Draw pattern" : "Use recovery phrase") { usesWords.toggle() }.buttonStyle(QuietButton(height: 44))

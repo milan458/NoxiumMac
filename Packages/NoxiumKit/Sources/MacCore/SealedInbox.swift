@@ -40,6 +40,8 @@ public final class SealedInbox: @unchecked Sendable {
             }
             return key
         }
+        // Another main vault, opened from iCloud, may own what is waiting. Never replace the key to it.
+        guard waiting().isEmpty else { return nil }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let key = ImportSeal.makeKeyPair()
         try MetaBox.seal(key.rawRepresentation, key: vaultKey, context: Self.context).write(to: privateKeyURL, options: .atomic)

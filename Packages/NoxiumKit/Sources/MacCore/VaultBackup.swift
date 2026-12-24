@@ -97,7 +97,8 @@ public enum VaultBackup {
         defer { try? queue.close() }
         return try queue.read { db in
             try ItemRecord.fetchAll(db).flatMap { item -> [(name: String, required: Bool)] in
-                [(item.fileRef, true), (VaultSession.pairedRef(for: item.fileRef), false)] + (item.thumbRef.map { [($0, true)] } ?? [])
+                // Still downloading from iCloud isn't missing.
+                [(item.fileRef, item.syncState != .remoteOnly), (VaultSession.pairedRef(for: item.fileRef), false)] + (item.thumbRef.map { [($0, item.syncState != .remoteOnly)] } ?? [])
             }
         }
     }

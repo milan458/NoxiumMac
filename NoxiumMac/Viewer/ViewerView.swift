@@ -64,7 +64,7 @@ struct ViewerView: View {
             }
             .padding(.top, 90)
         case .quickLook(let url): QuickLook(url: url).padding(.top, 80).padding(.bottom, 110)
-        case .failed(let reason): Text(reason).font(.system(size: 15)).foregroundStyle(Glass.warning)
+        case .failed(let reason): Text(reason).font(.system(size: 15)).foregroundStyle(viewer.isWaiting ? Glass.quiet : Glass.warning)
         }
     }
 

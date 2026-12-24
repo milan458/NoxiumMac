@@ -17,7 +17,7 @@ struct SheetView: View {
     @ViewBuilder
     private var content: some View {
         switch sheet {
-        case .settings: SettingsView(library: library, backup: model.backup, licence: model.licence, preferences: model.preferences)
+        case .settings: SettingsView(library: library, backup: model.backup, cloud: model.cloud, licence: model.licence, preferences: model.preferences)
         case .imported: ImportedSheet(library: library)
         case .prompt(let prompt): PromptSheet(library: library, prompt: prompt)
         case .pattern(let purpose): PatternSheet(library: library, purpose: purpose)
@@ -175,6 +175,7 @@ private struct PatternSheet: View {
     @State private var state = AppModel.PadState.idle
     @State private var message = ""
     @State private var understood = false
+    @State private var erasesICloud = false
     @State private var isBusy = false
 
     var body: some View {
@@ -183,6 +184,10 @@ private struct PatternSheet: View {
             Text(message.isEmpty ? detail : message).font(.system(size: 14)).foregroundStyle(message.isEmpty ? Glass.quiet : Glass.warning)
                 .multilineTextAlignment(.center).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 8).padding(.bottom, 26)
             if purpose == .emergency && !understood {
+                if library.app.cloud.isAvailable {
+                    Toggle("Also delete those vaults from iCloud", isOn: $erasesICloud).toggleStyle(.switch).tint(.gray)
+                        .font(.system(size: 14)).foregroundStyle(Glass.text).padding(.bottom, 24)
+                }
                 HStack(spacing: 12) {
                     Button("Cancel") { library.closeSheet() }.buttonStyle(QuietButton(height: 44))
                     Button("I understand") { understood = true }.buttonStyle(MainButton(height: 44))
@@ -211,7 +216,8 @@ private struct PatternSheet: View {
         case .decoy: return "Draw a pattern for a separate vault. It holds only what you put in it. Your other vaults stay closed."
         case .emergency:
             return understood ? "Draw at least 6 bolts."
-                : "Drawing this pattern on the lock screen opens a new, empty vault and erases every other vault on this Mac, including the one you're in now. This can't be undone. Copies on a backup drive are not erased."
+                : "Drawing this pattern on the lock screen opens a new, empty vault and erases every other vault on this Mac, including the one you're in now. This can't be undone. Copies on a backup drive are not erased, and other Macs keep theirs."
+                + (library.app.cloud.isAvailable ? " iCloud copies stay unless you choose to delete them, which happens as soon as this Mac is online." : "")
         }
     }
 
@@ -225,7 +231,7 @@ private struct PatternSheet: View {
         }
         isBusy = true
         Task {
-            if let problem = await library.setPattern(pattern, for: purpose) {
+            if let problem = await library.setPattern(pattern, for: purpose, erasingICloud: erasesICloud) {
                 self.first = nil
                 reject(problem)
             }

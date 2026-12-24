@@ -57,7 +57,7 @@ struct ItemGrid: View {
     }
 
     private func cell(_ frame: Frame) -> some View {
-        ItemCell(frame: frame, thumbnails: library.thumbnails, isSelected: library.selection.contains(frame.id))
+        ItemCell(frame: frame, thumbnails: library.thumbnails, arrivals: library.arrivals, isSelected: library.selection.contains(frame.id))
             .onTapGesture(count: 2) { library.open(frame) }
             .simultaneousGesture(TapGesture().onEnded { library.click(frame, flags: NSEvent.modifierFlags) })
             .onDrag { library.dragProvider(for: frame) }
@@ -129,6 +129,7 @@ struct AlbumMenu: View {
 struct ItemCell: View {
     var frame: Frame
     var thumbnails: ThumbnailCache
+    var arrivals: Int
     var isSelected: Bool
     @State private var image: CGImage?
 
@@ -149,6 +150,7 @@ struct ItemCell: View {
         .overlay { shape.strokeBorder(isSelected ? Glass.text : .white.opacity(0.10), lineWidth: isSelected ? 3 : 1) }
         .contentShape(shape)
         .task(id: frame.thumbRef) { image = await thumbnails.image(for: frame) }
+        .task(id: arrivals) { if image == nil, arrivals > 0, frame.thumbRef != nil { image = await thumbnails.image(for: frame) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(frame.meta.originalFilename)
         .accessibilityValue(Format.kindAndSize(frame) + (frame.meta.isFavourite ? ", favourite" : ""))

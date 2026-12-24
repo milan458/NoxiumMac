@@ -69,7 +69,7 @@ final class WindowController {
     static func size(for stage: AppModel.Stage) -> CGSize {
         switch stage {
         case .open: return CGSize(width: 1220, height: 800)
-        case .newPattern, .confirmPattern, .restore, .locked: return CGSize(width: 500, height: 664)
+        case .newPattern, .confirmPattern, .restore, .restoreFromCloud, .locked: return CGSize(width: 500, height: 664)
         default: return CGSize(width: 1060, height: 664)
         }
     }

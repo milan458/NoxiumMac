@@ -10,10 +10,13 @@ from the iPhone app). Never change the `darkroom` repo from here.
 
 - This repo is public (owner, 22 Dec 2026). Never commit the handoff, prices, plans or review history.
 - Never change the vault format. See `Packages/NoxiumKit/PROVENANCE.md`.
-- Stage 1 only: no iCloud, push, or `VaultSync` until the owner says Apple has accepted Noxium.
+- iCloud is for the Mac app only, in its own container `iCloud.com.milansharma.noxium.mac` (owner, 25 Dec 2026). Never use the
+  iPhone app's container, `VaultSync` or push, or link to iPhone Pro, until the owner says Apple has accepted Noxium.
+- iCloud is off until someone turns it on, vault by vault. Never recreate an iCloud copy that was deleted, and never upload to
+  a different Apple Account from the one it was turned on with. The code is in `MacCore/Cloud`; `CloudKitDatabase` is the only part that needs a Mac.
 - No keys, certificates or passwords in the repo or in chat. Use GitHub secrets.
 - Never put a file name, vault name or count in logs, crash reports or reminders.
-- Create vaults with `MacVault.create`, which turns off the shared code's iCloud queue.
+- Create vaults with `MacVault.create`, which leaves iCloud off.
 - Only move an original to the Trash through a `VerifiedOriginal`.
 - Don't merge to `main` without approval.
 
