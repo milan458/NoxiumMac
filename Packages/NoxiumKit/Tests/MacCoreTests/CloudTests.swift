@@ -205,6 +205,26 @@ struct CloudTests {
         #expect(six.meta.isFavourite && six.meta.name == "a6")
     }
 
+    /// With the real clock, whose times are finer than the database keeps.
+    @Test func editsOnBothMacsAtOnceAreBothKept() async throws {
+        let pair = try Pair()
+        pair.a.manager.now = { Date() }
+        pair.b.manager.now = { Date() }
+        for id in try await pair.joined(40) {
+            try pair.b.session.setFavourite([id], true)
+            try pair.a.session.update(id) { $0.name = "renamed" }
+        }
+        try await pair.b.sync()
+        try await pair.a.sync()
+        try await pair.b.sync()
+        try pair.expectSame()
+        #expect(try pair.b.frames.allSatisfy { $0.meta.isFavourite && $0.meta.name == "renamed" })
+        let parts = pair.cloud.savedParts
+        try await pair.settle()
+        #expect(pair.cloud.savedParts == parts)
+        #expect(try pair.a.vaults.unfinished(in: pair.a.manager, state: pair.a.state).isEmpty)
+    }
+
     @Test func anotherMacGettingInFirstLosesNothing() async throws {
         let pair = try Pair()
         let id = try await pair.joined()[0]

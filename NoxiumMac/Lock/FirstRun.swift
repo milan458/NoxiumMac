@@ -19,10 +19,13 @@ struct WelcomeView: View {
                 HStack(spacing: 12) {
                     Button("Draw a pattern") { model.startNewPattern() }.buttonStyle(MainButton(height: 48)).keyboardShortcut(.defaultAction)
                     Button("Open a backup") { model.chooseBackupToOpen() }.buttonStyle(QuietButton(height: 48))
-                    if model.cloud.isAvailable { Button("iCloud") { model.startFromCloud() }.buttonStyle(QuietButton(height: 48)).help("Open a vault from another Mac").accessibilityLabel("Open from iCloud") }
                 }
                 .disabled(model.isBusy)
                 .padding(.top, 32)
+                if model.cloud.isAvailable {
+                    Button("Open from iCloud") { model.startFromCloud() }.buttonStyle(QuietButton(height: 48)).disabled(model.isBusy).padding(.top, 12)
+                        .help("Open a vault from another Mac")
+                }
                 Text(model.message).font(.system(size: 13)).foregroundStyle(Glass.warning).frame(minHeight: 20).padding(.top, 12)
             }
             .frame(width: 410, alignment: .leading)

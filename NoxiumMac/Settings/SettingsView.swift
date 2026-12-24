@@ -55,9 +55,15 @@ struct SettingsView: View {
         }
     }
 
+    private var backupDetail: String {
+        if let text = backup.note ?? backup.problem { return text }
+        if backup.isSetUp { return backup.status }
+        return cloud.isOn ? "iCloud follows every change you make. A drive keeps a separate copy." : "This Mac has the only copy of your vault."
+    }
+
     private var backupSection: some View {
         section("Backup", note: "The copy is encrypted. It updates soon after each change while the drive is connected.") {
-            row(backup.folderName ?? "No backup yet", backup.note ?? backup.problem ?? (backup.isSetUp ? backup.status : "This Mac has the only copy of your vault."), isWarning: backup.needsAttention || backup.note != nil) {
+            row(backup.folderName ?? "No backup yet", backupDetail, isWarning: (backup.needsAttention && (backup.isSetUp || !cloud.isOn)) || backup.note != nil) {
                 if backup.isSetUp { small("Back up now") { backup.runNow() }.disabled(backup.isRunning) }
                 small(backup.isSetUp ? "Change…" : "Choose a folder…") { backup.chooseFolder() }
             }

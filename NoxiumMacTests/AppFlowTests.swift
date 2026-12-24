@@ -440,7 +440,7 @@ final class AppFlowTests: XCTestCase {
         second.closeViewer()
 
         // A change on each.
-        let item = second.visible[2]
+        let item = try XCTUnwrap(second.visible.first { $0.kind == .photo })
         second.toggleFavourite([item])
         first.answer(.renameItem(id: item.id, name: item.meta.originalFilename), with: "Renamed.png")
         try await settled(two)

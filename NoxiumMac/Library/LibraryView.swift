@@ -124,7 +124,8 @@ private struct Sidebar: View {
             }
             VStack(spacing: 8) {
                 if cloud.isOn { status(cloud.status, "icloud", needsAttention: cloud.needsAttention).help("iCloud settings") }
-                status(backup.status, "externaldrive", needsAttention: backup.needsAttention).help("Backup settings")
+                // With iCloud on, a drive is an extra rather than something missing.
+                if backup.isSetUp || !cloud.isOn { status(backup.status, "externaldrive", needsAttention: backup.needsAttention).help("Backup settings") }
             }
             .padding(.horizontal, 12).padding(.bottom, 14).padding(.top, 8)
         }
