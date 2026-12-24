@@ -52,7 +52,7 @@ final class CloudModel: ObservableObject {
     deinit { timer?.invalidate() }
 
     /// The real iCloud, if this build is signed for it. CloudKit stops an app that asks without permission.
-    static func system() -> CloudDatabase? {
+    nonisolated static func system() -> CloudDatabase? {
         guard let task = SecTaskCreateFromSelf(nil),
               let allowed = SecTaskCopyValueForEntitlement(task, "com.apple.developer.icloud-container-identifiers" as CFString, nil) as? [String],
               allowed.contains(CloudKitDatabase.container) else { return nil }
@@ -170,7 +170,12 @@ final class CloudModel: ObservableObject {
     // MARK: On and off
 
     func turnOn() async -> String? {
-        await change { vaults, manager, session in try await vaults.turnOn(session, manager: manager) } ?? { isOn = true; hasChecked = false; syncNow(); return nil }()
+        let failed = await change { vaults, manager, session in try await vaults.turnOn(session, manager: manager) }
+        guard failed == nil, open != nil else { return failed }
+        isOn = true
+        hasChecked = false
+        syncNow()
+        return nil
     }
 
     func turnOff(deletingCopy: Bool) async -> String? {
