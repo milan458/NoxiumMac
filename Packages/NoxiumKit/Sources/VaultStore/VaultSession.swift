@@ -45,8 +45,20 @@ public struct NewFrame: Sendable {
 /// An unlocked vault. Holds the vault key in memory until `close()`.
 public final class VaultSession: @unchecked Sendable {
     public let vaultId: String
-    public private(set) var record: VaultRecord
-    public private(set) var meta: VaultMeta
+    /// Read by the screens while iCloud changes them in the background.
+    public private(set) var record: VaultRecord {
+        get { valueLock.lock(); defer { valueLock.unlock() }; return heldRecord }
+        set { valueLock.lock(); heldRecord = newValue; valueLock.unlock() }
+    }
+    public private(set) var meta: VaultMeta {
+        get { valueLock.lock(); defer { valueLock.unlock() }; return heldMeta }
+        set { valueLock.lock(); heldMeta = newValue; valueLock.unlock() }
+    }
+    private var heldRecord: VaultRecord
+    private var heldMeta: VaultMeta
+    private let valueLock = NSLock()
+    /// Held for a whole change, so two at once can't undo each other.
+    private let changeLock = NSRecursiveLock()
     let key: SymmetricKey
     unowned let manager: VaultManager
     public var onChange: (@Sendable (VaultChange) -> Void)?
@@ -59,9 +71,9 @@ public final class VaultSession: @unchecked Sendable {
 
     init(record: VaultRecord, key: SymmetricKey, meta: VaultMeta, manager: VaultManager) {
         vaultId = record.id
-        self.record = record
+        heldRecord = record
         self.key = key
-        self.meta = meta
+        heldMeta = meta
         self.manager = manager
     }
 
@@ -82,6 +94,7 @@ public final class VaultSession: @unchecked Sendable {
     // MARK: Vault meta and record
 
     public func updateMeta(_ change: (inout VaultMeta) -> Void) throws {
+        changeLock.lock(); defer { changeLock.unlock() }
         var newMeta = meta
         change(&newMeta)
         let sealed = try MetaBox.seal(json: newMeta, key: key, context: Contexts.vaultMeta)
@@ -90,6 +103,7 @@ public final class VaultSession: @unchecked Sendable {
     }
 
     func updateRecord(_ change: (inout VaultRecord) -> Void) throws {
+        changeLock.lock(); defer { changeLock.unlock() }
         var updated = record
         change(&updated)
         updated.updatedAt = now
@@ -100,7 +114,10 @@ public final class VaultSession: @unchecked Sendable {
 
     /// Mac only: takes the wrapped keys and settings another Mac saved for this same vault.
     /// Settings that don't open with this vault's key are refused, and nothing changes.
-    public func replaceRecord(_ new: VaultRecord) throws {
+    /// `merge` gets the record as it is now.
+    public func replaceRecord(_ merge: (VaultRecord) throws -> VaultRecord) throws {
+        changeLock.lock(); defer { changeLock.unlock() }
+        let new = try merge(record)
         guard new.id == vaultId else { throw VaultError.vaultNotFound }
         let newMeta = try MetaBox.open(VaultMeta.self, from: new.encryptedMeta, key: key, context: Contexts.vaultMeta)
         try database.writer.write { try new.update($0) }

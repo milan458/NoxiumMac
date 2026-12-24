@@ -136,27 +136,28 @@ public final class VaultSync: @unchecked Sendable {
 
     private func takeVault(_ record: CloudRecord, _ session: VaultSession) throws {
         guard let known = try state.zone(zone), record.change != known.change else { return }
-        guard let local = try database.read({ try VaultRecord.fetchOne($0, key: vaultId) }) else { return }
         guard let remote = try CloudFormat.localVault(record, zone: zone), CloudFormat.isGenuine(record, remote, key: session.vaultKeyForKeychain) else {
             // Not written by anyone holding this vault's key. Keep ours, and send it again.
             try state.update(zone) { $0.system = record.system; $0.change = record.change; $0.baseUpdated = nil }
             return
         }
         let base = known.base.flatMap { try? JSONDecoder().decode(VaultRecord.self, from: $0) }
-        var result = remote
-        if known.baseUpdated != local.updatedAt.milliseconds, local.updatedAt.milliseconds != remote.updatedAt.milliseconds {
-            let isNewer = local.updatedAt > remote.updatedAt
-            /// The side that changed it wins, or the later one if both did.
-            func keepsLocal<T: Equatable>(_ field: (VaultRecord) -> T) -> Bool {
-                guard let base else { return isNewer }
-                return field(local) != field(base) && (field(remote) == field(base) || isNewer)
+        try session.replaceRecord { local in
+            var result = remote
+            if known.baseUpdated != local.updatedAt.milliseconds, local.updatedAt.milliseconds != remote.updatedAt.milliseconds {
+                let isNewer = local.updatedAt > remote.updatedAt
+                /// The side that changed it wins, or the later one if both did.
+                func keepsLocal<T: Equatable>(_ field: (VaultRecord) -> T) -> Bool {
+                    guard let base else { return isNewer }
+                    return field(local) != field(base) && (field(remote) == field(base) || isNewer)
+                }
+                if keepsLocal({ $0.patternWrap }) { result.wrappedVaultKey = local.wrappedVaultKey; result.wrapNonce = local.wrapNonce }
+                if keepsLocal({ $0.passphraseWrap }) { result.altWrappedVaultKey = local.altWrappedVaultKey; result.altWrapNonce = local.altWrapNonce }
+                if keepsLocal({ $0.encryptedMeta }) { result.encryptedMeta = local.encryptedMeta }
+                result.updatedAt = Date(timeIntervalSince1970: Double(max(manager.now().milliseconds, max(local.updatedAt, remote.updatedAt).milliseconds + 1)) / 1000)
             }
-            if keepsLocal({ $0.patternWrap }) { result.wrappedVaultKey = local.wrappedVaultKey; result.wrapNonce = local.wrapNonce }
-            if keepsLocal({ $0.passphraseWrap }) { result.altWrappedVaultKey = local.altWrappedVaultKey; result.altWrapNonce = local.altWrapNonce }
-            if keepsLocal({ $0.encryptedMeta }) { result.encryptedMeta = local.encryptedMeta }
-            result.updatedAt = Date(timeIntervalSince1970: Double(max(manager.now().milliseconds, max(local.updatedAt, remote.updatedAt).milliseconds + 1)) / 1000)
+            return result
         }
-        try session.replaceRecord(result)
         try state.update(zone) {
             $0.base = try? JSONEncoder().encode(remote)
             $0.baseUpdated = remote.updatedAt.milliseconds
