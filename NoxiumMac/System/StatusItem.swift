@@ -28,7 +28,8 @@ final class StatusItemController: ObservableObject {
         panel.contentView = NSHostingView(rootView: MenuPanel(status: self).environmentObject(model))
 
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "circle.grid.3x3.fill", accessibilityDescription: "Noxium")
+            button.image = NSImage(named: "MenuBarIcon")
+            button.image?.accessibilityDescription = "Noxium"
             let drop = StatusDropView(frame: button.bounds)
             drop.autoresizingMask = [.width, .height]
             drop.onClick = { [weak self] in self?.toggle() }
