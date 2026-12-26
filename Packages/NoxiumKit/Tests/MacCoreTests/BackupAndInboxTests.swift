@@ -228,6 +228,13 @@ struct BackupAndInboxTests {
         #expect(try Data(contentsOf: folder.appendingPathComponent("a 2.jpg")) == Data("x".utf8))
     }
 
+    @Test func checkoutSellsAProductThisAppAccepts() {
+        #expect(LicenceProducts.ids.contains(LicenceProducts.forSale))
+        #expect(LicenceProducts.checkout.host() == "checkout.dodopayments.com")
+        #expect(LicenceProducts.checkout.lastPathComponent == LicenceProducts.forSale)
+        #expect(LicenceProducts.checkout.query()?.contains("discountCode=") == true)
+    }
+
     @Test func licenceKeys() {
         #expect(LicenceKey.looksValid(" \"1a2b3c4d-0000-1111-2222-333344445555\"\n"))
         #expect(!LicenceKey.looksValid("1a2b3c4d-0000"))

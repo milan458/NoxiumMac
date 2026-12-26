@@ -15,8 +15,9 @@ public enum LicenceProducts {
     public static let forSale = "pdt_0Nuu1QwLglQc42sorgHyD"
     /// Every product whose keys unlock this app, so a key for another app isn't accepted. Never remove one that was sold.
     public static let ids: Set<String> = [forSale]
-    /// Dodo's checkout, opened in the browser. The app never sees a payment.
-    public static let checkout = URL(string: "https://checkout.dodopayments.com/buy/\(forSale)?quantity=1")!
+    /// Dodo's checkout, opened in the browser. The app never sees a payment. Once the launch code is ended in Dodo,
+    /// checkout opens without it.
+    public static let checkout = URL(string: "https://checkout.dodopayments.com/buy/\(forSale)?quantity=1&discountCode=NOXIUMLAUNCH")!
 }
 
 public struct LicenceRecord: Codable, Equatable, Sendable {

@@ -112,7 +112,7 @@ Only in signed builds with iCloud. Use a **separate Apple Account** and a throwa
 
 ## Buying
 
-- [ ] Settings > Licence > Buy opens the checkout in the browser, for NoxiumVault
+- [ ] Settings > Licence > Buy opens the checkout in the browser, for NoxiumVault, with the launch code filled in
 - [ ] After paying, the key comes by email. Paste it in Settings: it says Licensed, and the limits are gone
 - [ ] Use it on a second Mac. On a third it says the key is already on 2 Macs
 - [ ] Remove it from one Mac: it works on the third
