@@ -403,8 +403,8 @@ final class AppModel: ObservableObject {
         switch error {
         case VaultError.patternInUse: return "Choose a different pattern."
         case VaultError.patternTooShort: return "Draw at least \(BoltPattern.minimumBolts) bolts."
-        case VaultError.frameLimitReached(let limit): return "The free version holds \(limit) photos and files."
-        case VaultError.videoLimitReached(let limit): return "The free version holds \(limit) videos."
+        case VaultError.frameLimitReached(let limit): return "The free version holds \(limit) photos and files. A licence removes the limit: see Settings."
+        case VaultError.videoLimitReached(let limit): return "The free version holds \(limit) videos. A licence removes the limit: see Settings."
         case VaultError.fileMissing: return "This file isn't on this Mac. If iCloud is on, it may still be downloading."
         case OriginalError.notARegularFile: return "Only ordinary files can be added, not links."
         case OriginalError.doesNotMatch: return "The encrypted copy didn't match, so it was removed. Your original is untouched."

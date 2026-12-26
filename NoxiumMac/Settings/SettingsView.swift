@@ -114,14 +114,16 @@ struct SettingsView: View {
         section("Licence", note: "The free version holds 150 photos and files, 10 videos and 1 decoy vault. You can always open, export and back up everything.") {
             if let record = licence.record {
                 row("NoxiumVault for Mac", "Licensed, key \(record.shortKey)") { small("Remove from this Mac") { licence.deactivate() }.disabled(licence.isBusy) }
-            } else if LicenceProducts.areOnSale {
+            } else {
+                row("Buy NoxiumVault", "Pay once, for 2 Macs, with no limits. Checkout opens in your browser and your key comes by email.") {
+                    small("Buy…") { NSWorkspace.shared.open(LicenceProducts.checkout) }
+                }
+                line
                 HStack(spacing: 10) {
                     GlassField(placeholder: "Licence key", text: $key).onSubmit { licence.activate(key) }
                     small("Activate") { licence.activate(key) }.disabled(key.isEmpty || licence.isBusy)
                 }
                 .padding(14)
-            } else {
-                row("Free version", "Licences aren't on sale yet") { EmptyView() }
             }
             if !licence.message.isEmpty { Text(licence.message).font(.system(size: 13)).foregroundStyle(Glass.warning).padding(.horizontal, 16).padding(.bottom, 12) }
         }

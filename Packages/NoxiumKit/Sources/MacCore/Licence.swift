@@ -11,10 +11,12 @@ public enum FreeLimits {
 /// Licence keys sold on the website through Dodo Payments.
 public enum LicenceProducts {
     public static let server = URL(string: "https://live.dodopayments.com")!
-    /// Dodo product IDs that unlock this app. Empty until the product exists: without it there is no
-    /// way to tell a Noxium key from a key for another app, so no key is accepted.
-    public static let ids: Set<String> = []
-    public static var areOnSale: Bool { !ids.isEmpty }
+    /// The product the Buy button sells.
+    public static let forSale = "pdt_0Nuu1QwLglQc42sorgHyD"
+    /// Every product whose keys unlock this app, so a key for another app isn't accepted. Never remove one that was sold.
+    public static let ids: Set<String> = [forSale]
+    /// Dodo's checkout, opened in the browser. The app never sees a payment.
+    public static let checkout = URL(string: "https://checkout.dodopayments.com/buy/\(forSale)?quantity=1")!
 }
 
 public struct LicenceRecord: Codable, Equatable, Sendable {

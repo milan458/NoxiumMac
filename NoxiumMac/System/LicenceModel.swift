@@ -10,14 +10,12 @@ final class LicenceModel: ObservableObject {
     @Published var message = ""
 
     private let defaults: UserDefaults
-    private let network: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 20
-        return URLSession(configuration: config)
-    }()
+    private let network: URLSession
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, network config: URLSessionConfiguration = .ephemeral) {
         self.defaults = defaults
+        config.timeoutIntervalForRequest = 20
+        network = URLSession(configuration: config)
         record = defaults.data(forKey: "licence").flatMap { try? JSONDecoder().decode(LicenceRecord.self, from: $0) }
     }
 
@@ -33,7 +31,6 @@ final class LicenceModel: ObservableObject {
 
     func activate(_ text: String) {
         let key = LicenceKey.normalise(text)
-        guard LicenceProducts.areOnSale else { return }
         guard LicenceKey.looksValid(key) else {
             message = "That doesn't look like a licence key. It looks like 1a2b3c4d-…"
             return
@@ -41,7 +38,12 @@ final class LicenceModel: ObservableObject {
         perform {
             let (status, data) = try await self.post("activate", ["license_key": key, "name": "Mac"])
             guard (200..<300).contains(status), let activation = try? JSONDecoder().decode(Activation.self, from: data) else {
-                self.message = status == 404 ? "That key wasn't found." : "That key can't be used. It may already be on 2 Macs."
+                self.message = switch status {
+                case 404: "That key wasn't found. Check it against the one in your email."
+                case 403: "That key is no longer active."
+                case 422: "That key is already on 2 Macs. Remove it from one of them first, in Settings there."
+                default: "The licence server couldn't answer. Try again in a minute."
+                }
                 return
             }
             guard let product = activation.product?.product_id, LicenceProducts.ids.contains(product) else {

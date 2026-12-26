@@ -608,9 +608,94 @@ final class AppFlowTests: XCTestCase {
 
     func testFreeLimits() async throws {
         let model = makeModel()
+        open(model)
         _ = try await setUpVault(model)
         XCTAssertFalse(model.licence.isLicensed)
         XCTAssertNotNil(model.licence.limits)
-        XCTAssertFalse(LicenceProducts.areOnSale)
+        // The Buy button and key box, at the bottom of Settings.
+        let library = try XCTUnwrap(model.library)
+        library.sheet = .settings
+        try await wait("the settings") { self.scrollToEnd() }
+        try await shot("37-licence")
+        library.closeSheet()
+    }
+
+    func testLicence() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FakeDodo.self]
+        FakeDodo.asked = []
+        let key = "1a2b3c4d-0000-1111-2222-333344445555"
+        let licence = LicenceModel(defaults: defaults, network: config)
+        func activate(_ status: Int, _ body: String = "{}") async throws {
+            FakeDodo.answers["activate"] = (status, body)
+            licence.activate(key)
+            try await wait("an answer") { !licence.isBusy }
+        }
+
+        try await activate(404)
+        XCTAssertTrue(licence.message.contains("wasn't found"))
+        try await activate(422)
+        XCTAssertTrue(licence.message.contains("2 Macs"))
+        try await activate(403)
+        XCTAssertTrue(licence.message.contains("no longer active"))
+        XCTAssertNotNil(licence.limits)
+
+        // A key for another app is given back.
+        FakeDodo.answers["deactivate"] = (200, "")
+        try await activate(201, #"{"id":"lki_1","product":{"product_id":"pdt_other","name":"Other"}}"#)
+        XCTAssertFalse(licence.isLicensed)
+        XCTAssertEqual(FakeDodo.asked.last, "deactivate")
+
+        try await activate(201, #"{"id":"lki_2","product":{"product_id":"\#(LicenceProducts.forSale)","name":"NoxiumVault"}}"#)
+        XCTAssertTrue(licence.isLicensed)
+        XCTAssertNil(licence.limits)
+        XCTAssertEqual(licence.message, "")
+
+        // Kept after quitting, and asked about once a week. After a refund the free limits return.
+        let old = LicenceRecord(key: key, instanceId: "lki_2", lastChecked: Date(timeIntervalSinceNow: -8 * 24 * 3600))
+        defaults.set(try JSONEncoder().encode(old), forKey: "licence")
+        let later = LicenceModel(defaults: defaults, network: config)
+        XCTAssertTrue(later.isLicensed)
+        FakeDodo.answers["validate"] = (503, "")
+        later.checkIfDue()
+        try await wait("an answer") { !later.isBusy }
+        XCTAssertTrue(later.isLicensed)
+        FakeDodo.answers["validate"] = (200, #"{"valid":false}"#)
+        later.checkIfDue()
+        try await wait("an answer") { !later.isBusy }
+        XCTAssertFalse(later.isLicensed)
+        XCTAssertNotNil(later.limits)
+    }
+
+    /// True once Settings is showing and scrolled to its end.
+    private func scrollToEnd() -> Bool {
+        func tallest(_ view: NSView) -> NSScrollView? {
+            let here = (view as? NSScrollView).map { [$0] } ?? []
+            return (here + view.subviews.compactMap(tallest)).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
+        }
+        let scrolls = NSApp.windows.filter(\.isVisible).compactMap { $0.contentView.flatMap(tallest) }
+        guard let scroll = scrolls.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }), let page = scroll.documentView,
+              page.frame.height > scroll.contentView.bounds.height + 200 else { return false }
+        page.scroll(NSPoint(x: 0, y: page.isFlipped ? page.frame.height - scroll.contentView.bounds.height : 0))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        return true
+    }
+}
+
+/// Answers for the licence server, so tests never contact it.
+private final class FakeDodo: URLProtocol {
+    nonisolated(unsafe) static var answers: [String: (Int, String)] = [:]
+    nonisolated(unsafe) static var asked: [String] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let action = request.url!.lastPathComponent
+        Self.asked.append(action)
+        let (status, body) = Self.answers[action] ?? (500, "")
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 }

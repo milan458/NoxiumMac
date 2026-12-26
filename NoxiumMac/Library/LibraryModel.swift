@@ -649,7 +649,7 @@ final class LibraryModel: ObservableObject {
             }
             return nil
         } catch is LimitReached {
-            return "The free version includes one decoy vault."
+            return "The free version includes one decoy vault. A licence removes the limit: see Settings."
         } catch {
             return AppModel.text(for: error)
         }

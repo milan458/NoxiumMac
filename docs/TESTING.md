@@ -110,6 +110,14 @@ Only in signed builds with iCloud. Use a **separate Apple Account** and a throwa
 - [ ] **Last:** set an emergency pattern with "Also delete those vaults from iCloud", lock and draw it: the iCloud copy goes too,
       and the old pattern opens nothing on this Mac
 
+## Buying
+
+- [ ] Settings > Licence > Buy opens the checkout in the browser, for NoxiumVault
+- [ ] After paying, the key comes by email. Paste it in Settings: it says Licensed, and the limits are gone
+- [ ] Use it on a second Mac. On a third it says the key is already on 2 Macs
+- [ ] Remove it from one Mac: it works on the third
+- [ ] Refund it: within about a week the free limits return. Everything still opens and exports
+
 ## Settings and accessibility
 
 - [ ] Change the pattern: the old one stops working
@@ -121,5 +129,5 @@ Only in signed builds with iCloud. Use a **separate Apple Account** and a throwa
 
 ## Not in this build
 
-Touch ID, buying a licence and automatic updates. The free limits apply: 150 photos and files, 10 videos, 1 decoy.
+Touch ID and automatic updates. The free limits apply: 150 photos and files, 10 videos, 1 decoy.
 Finder tags aren't kept. A Live Photo sent while NoxiumVault is locked is added as a separate photo and video.
