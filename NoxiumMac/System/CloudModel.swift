@@ -227,12 +227,12 @@ final class CloudModel: ObservableObject {
         func act(_ text: String) -> Problem { Problem(text: text, needsAttention: true) }
         switch error {
         case CloudError.offline: return Problem(text: "You're offline. It carries on when you're connected.", needsAttention: false)
-        case CloudError.busy, CloudError.zoneGone, CloudError.tokenExpired: return Problem(text: "iCloud is busy. Noxium will try again in a minute.", needsAttention: false)
+        case CloudError.busy, CloudError.zoneGone, CloudError.tokenExpired: return Problem(text: "iCloud is busy. NoxiumVault will try again in a minute.", needsAttention: false)
         case CloudError.noAccount: return act("Sign in to iCloud in System Settings, and turn on iCloud Drive.")
         case CloudError.restricted: return act("iCloud isn't allowed on this Mac.")
         case CloudError.full: return act("Your iCloud storage is full. Everything is still safe on this Mac.")
         case CloudError.differentAccount: return act("This Mac is signed in to a different Apple Account, so nothing is sent. Sign back in, or turn iCloud off for this vault.")
-        case CloudError.newerVersion: return act("Another Mac uses a newer version of Noxium. Update this one to carry on.")
+        case CloudError.newerVersion: return act("Another Mac uses a newer version of NoxiumVault. Update this one to carry on.")
         case CloudError.stillDownloading: return act("Some files are still only in iCloud. Wait until they've downloaded, then try again.")
         case CloudError.copyGone: return act("The iCloud copy was deleted.")
         case CloudError.other(let text): return act("iCloud said: \(text)")

@@ -19,7 +19,7 @@ final class WindowController {
         self.model = model
         window = GlassWindow(contentRect: NSRect(origin: .zero, size: Self.size(for: model.stage)),
                              styleMask: [.borderless, .resizable, .miniaturizable, .closable], backing: .buffered, defer: false)
-        window.title = "Noxium"
+        window.title = "NoxiumVault"
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = true

@@ -9,12 +9,12 @@
 			<key>NSMenuItem</key>
 			<dict>
 				<key>default</key>
-				<string>Send to Noxium</string>
+				<string>Send to NoxiumVault</string>
 			</dict>
 			<key>NSMessage</key>
 			<string>sendToNoxium</string>
 			<key>NSPortName</key>
-			<string>Noxium</string>
+			<string>NoxiumVault</string>
 			<key>NSRequiredContext</key>
 			<dict/>
 			<key>NSSendFileTypes</key>

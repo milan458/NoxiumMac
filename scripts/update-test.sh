@@ -2,6 +2,7 @@
 # Updates a real copy of the app from build 1 to build 2, from a feed on this Mac, with a key made for
 # this run. Run scripts/test-build.sh first. It replaces /Applications/Noxium.app, so it only runs on
 # test machines.
+# Build 1 is named Noxium, as the app was up to 1.2.0, so this also covers updating across the rename.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "${CI:-}" == "true" ]] || { echo "error: this replaces /Applications/Noxium.app, so it only runs in CI" >&2; exit 1; }
@@ -15,16 +16,20 @@ PUBLIC="$(swift scripts/update-public-key.swift "$WORK/key")"
 
 python3 -u -m http.server 8123 --bind 127.0.0.1 --directory "$WORK/site" > "$WORK/requests" 2>&1 &
 SERVER=$!
-trap 'kill $SERVER 2>/dev/null || true; pkill -x Noxium || true' EXIT
+trap 'kill $SERVER 2>/dev/null || true; pkill -x Noxium || true; pkill -x NoxiumVault || true' EXIT
 
-# make BUILD: the test build, pointed at this feed, with that build number.
+# make BUILD NAME: the test build, pointed at this feed, with that build number and app name.
 make() {
-    local app="$WORK/$1/Noxium.app" plist
-    ditto build/dmg/Noxium.app "$app"
+    local app="$WORK/$1/$2.app" plist
+    ditto build/dmg/NoxiumVault.app "$app"
     plist="$app/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $1" -c "Set :SUPublicEDKey $PUBLIC" \
         -c "Set :SUFeedURL http://127.0.0.1:8123/appcast.xml" -c "Add :SUAutomaticallyUpdate bool true" \
         -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$plist"
+    if [[ "$2" != NoxiumVault ]]; then
+        mv "$app/Contents/MacOS/NoxiumVault" "$app/Contents/MacOS/$2"
+        /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $2" -c "Set :CFBundleName $2" -c "Set :CFBundleDisplayName $2" "$plist"
+    fi
     scripts/sign-app.sh "$app" - Config/TestBuild.entitlements 2>/dev/null
 }
 installed() { /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$INSTALLED/Contents/Info.plist" 2>/dev/null || true; }
@@ -39,11 +44,11 @@ run() {
     pkill -x Noxium
 }
 
-make 1
-make 2
+make 1 Noxium
+make 2 NoxiumVault
 rm -rf "$INSTALLED"
 ditto "$WORK/1/Noxium.app" "$INSTALLED"
-hdiutil create -quiet -volname Noxium -srcfolder "$WORK/2" -format UDZO "$WORK/site/good.dmg"
+hdiutil create -quiet -volname NoxiumVault -srcfolder "$WORK/2" -format UDZO "$WORK/site/good.dmg"
 
 echo "An update that was changed after signing"
 cp "$WORK/site/good.dmg" "$WORK/site/bad.dmg"
@@ -62,5 +67,5 @@ for _ in $(seq 40); do [[ "$(installed)" == 2 ]] && break; sleep 1; done
 codesign --verify --strict --deep "$INSTALLED"
 open "$INSTALLED"
 sleep 5
-pgrep -x Noxium > /dev/null || { echo "error: the updated app doesn't open" >&2; exit 1; }
-echo "Updated from build 1 to build 2"
+pgrep -x NoxiumVault > /dev/null || { echo "error: the updated app doesn't open" >&2; exit 1; }
+echo "Updated from Noxium build 1 to NoxiumVault build 2"

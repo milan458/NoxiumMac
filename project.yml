@@ -33,7 +33,7 @@ targets:
       - package: Sparkle
     settings:
       base:
-        PRODUCT_NAME: Noxium
+        PRODUCT_NAME: NoxiumVault
         PRODUCT_MODULE_NAME: NoxiumMac
         PRODUCT_BUNDLE_IDENTIFIER: com.milansharma.noxium.mac
         DEVELOPMENT_TEAM: 6DJM927Z95
@@ -47,7 +47,7 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
-        INFOPLIST_KEY_CFBundleDisplayName: Noxium
+        INFOPLIST_KEY_CFBundleDisplayName: NoxiumVault
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Inertia Projects"
       configs:
@@ -70,7 +70,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.milansharma.noxium.mac.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Noxium.app/Contents/MacOS/Noxium"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NoxiumVault.app/Contents/MacOS/NoxiumVault"
         BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
   Noxium:

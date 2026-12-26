@@ -345,7 +345,7 @@ final class LibraryModel: ObservableObject {
         if viewer.isWaiting { app.cloud.want(frame.id) }
         viewer.load { [weak self] in
             if self?.app.preferences.shouldExplain("quickLook") == true {
-                self?.say("macOS needs a temporary decrypted copy to show this kind of file. Noxium deletes it when you close it or lock.")
+                self?.say("macOS needs a temporary decrypted copy to show this kind of file. NoxiumVault deletes it when you close it or lock.")
             }
         }
     }
@@ -694,7 +694,7 @@ final class LibraryModel: ObservableObject {
     func confirmICloud(_ on: Bool) {
         if on {
             sheet = .confirm(Confirmation(title: "Keep this vault in iCloud?",
-                                          text: "An encrypted copy goes to your own iCloud and uses its storage. Open it on another Mac with the same pattern, and both stay the same. Apple and Noxium can't open it, but Apple can tell how many items there are, whether each is a photo, video or file, how big they are and when they change.",
+                                          text: "An encrypted copy goes to your own iCloud and uses its storage. Open it on another Mac with the same pattern, and both stay the same. Apple and NoxiumVault can't open it, but Apple can tell how many items there are, whether each is a photo, video or file, how big they are and when they change.",
                                           button: "Turn on") { [weak self] in self?.turnOnICloud() })
         } else {
             sheet = .confirm(Confirmation(title: "Turn off iCloud for this vault?",

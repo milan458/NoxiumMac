@@ -1,4 +1,4 @@
-# Signing Noxium for customers
+# Signing NoxiumVault for customers
 
 The test builds on the Releases page aren't signed by Apple. A build for customers needs this once. It also turns
 on Touch ID, which macOS only allows in a build made with an Apple profile.
@@ -21,11 +21,11 @@ on Touch ID, which macOS only allows in a build made with an Apple profile.
 
 To make the update key, run `openssl rand -base64 32 | tee ~/Desktop/noxium-update-key.txt | pbcopy` and paste it as
 the secret. **Move that file somewhere safe and keep it.** Without it, installed copies can't be updated. Use a new
-key for Noxium, not one from another app.
+key for NoxiumVault, not one from another app.
 
 To copy a file as base64: `base64 -i FILE | pbcopy`
 
-Then run Actions > Release > Run workflow, and download `Noxium.dmg` from the finished run.
+Then run Actions > Release > Run workflow, and download `NoxiumVault.dmg` from the finished run.
 
 ## iCloud
 
@@ -55,8 +55,8 @@ If something fails, note the exact message. Touch ID errors include Apple's numb
 ## Sending out an update
 
 Run the Release workflow from `main` with a higher version and **publish** turned on. It makes a GitHub release with
-`Noxium.dmg` and `appcast.xml`, which every installed copy checks once a day. Leave publish off to try a signed build
+`NoxiumVault.dmg` and `appcast.xml`, which every installed copy checks once a day. Leave publish off to try a signed build
 first. This repo has to stay public for updates to reach people, unless the feed moves to a website.
 
-- [ ] Install a published version, publish a higher one, choose Noxium > Check for Updates: it installs and reopens
+- [ ] Install a published version, publish a higher one, choose NoxiumVault > Check for Updates: it installs and reopens
 - [ ] The vault still opens, and Touch ID still works

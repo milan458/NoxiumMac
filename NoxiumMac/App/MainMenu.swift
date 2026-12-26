@@ -31,16 +31,16 @@ enum MainMenu {
             return item
         }
 
-        _ = menu("Noxium", [
-            standard("About Noxium", "orderFrontStandardAboutPanel:"),
+        _ = menu("NoxiumVault", [
+            standard("About NoxiumVault", "orderFrontStandardAboutPanel:"),
             own("Check for Updates…", #selector(AppDelegate.checkForUpdates)),
             .separator(),
             own("Settings…", #selector(AppDelegate.showSettings), ","),
             .separator(),
-            standard("Hide Noxium", "hide:", "h"),
+            standard("Hide NoxiumVault", "hide:", "h"),
             standard("Hide Others", "hideOtherApplications:", "h", [.command, .option]),
             .separator(),
-            standard("Quit Noxium", "terminate:", "q"),
+            standard("Quit NoxiumVault", "terminate:", "q"),
         ])
         _ = menu("File", [
             own("Add Files…", #selector(AppDelegate.addFiles), "o"),
@@ -73,7 +73,7 @@ enum MainMenu {
         ])
         NSApp.windowsMenu = menu("Window", [
             own("Minimise", #selector(AppDelegate.minimiseWindow), "m"),
-            own("Show Noxium", #selector(AppDelegate.showWindow), "0"),
+            own("Show NoxiumVault", #selector(AppDelegate.showWindow), "0"),
         ])
         return bar
     }

@@ -1,4 +1,4 @@
-# Noxium for Mac
+# NoxiumVault for Mac
 
 A standalone Mac vault app, sold from the website. The owner's handoff (plan and mocks) is private and is
 kept out of this repo.
@@ -8,6 +8,8 @@ from the iPhone app). Never change the `darkroom` repo from here.
 
 ## Rules
 
+- The app is called NoxiumVault (owner, 26 Dec 2026). The bundle ID, iCloud container, `Application Support/Noxium` folder and
+  Xcode project keep the old name: changing them would lose people's vaults or updates.
 - This repo is public (owner, 22 Dec 2026). Never commit the handoff, prices, plans or review history.
 - Never change the vault format. See `Packages/NoxiumKit/PROVENANCE.md`.
 - iCloud is for the Mac app only, in its own container `iCloud.com.milansharma.noxium.mac` (owner, 25 Dec 2026). Never use the

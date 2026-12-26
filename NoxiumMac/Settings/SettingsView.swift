@@ -44,7 +44,7 @@ struct SettingsView: View {
     // MARK: Sections
 
     private var cloudSection: some View {
-        section("iCloud", note: "Only for the vault you're in. It works with Noxium on your other Macs, not on iPhone.") {
+        section("iCloud", note: "Only for the vault you're in. It works with NoxiumVault on your other Macs, not on iPhone.") {
             row("Keep this vault in iCloud", cloud.isOn ? cloud.detail : "Encrypted, and the same on every Mac you open it on", isWarning: cloud.isOn && cloud.needsAttention) {
                 Toggle("Keep this vault in iCloud", isOn: Binding(get: { cloud.isOn }, set: { library.confirmICloud($0) })).labelsHidden().toggleStyle(.switch).tint(.gray).disabled(cloud.isChanging)
             }
@@ -99,7 +99,7 @@ struct SettingsView: View {
     }
 
     private var macSection: some View {
-        section("This Mac", note: "Noxium also locks when your Mac sleeps, the screen locks, you close the window, or after 5 minutes without use.") {
+        section("This Mac", note: "NoxiumVault also locks when your Mac sleeps, the screen locks, you close the window, or after 5 minutes without use.") {
             row("Lock from any app", hotKeys.unavailable.contains(.lock) ? "Another app uses this shortcut. Choose a different letter." : "Control-Option and this letter", isWarning: hotKeys.unavailable.contains(.lock)) {
                 Picker("Letter", selection: $preferences.lockKey) { ForEach(HotKeys.lockLetters, id: \.self) { Text("⌃⌥\($0)").tag($0) } }.labelsHidden().frame(width: 90)
             }
@@ -113,7 +113,7 @@ struct SettingsView: View {
     private var licenceSection: some View {
         section("Licence", note: "The free version holds 150 photos and files, 10 videos and 1 decoy vault. You can always open, export and back up everything.") {
             if let record = licence.record {
-                row("Noxium for Mac", "Licensed, key \(record.shortKey)") { small("Remove from this Mac") { licence.deactivate() }.disabled(licence.isBusy) }
+                row("NoxiumVault for Mac", "Licensed, key \(record.shortKey)") { small("Remove from this Mac") { licence.deactivate() }.disabled(licence.isBusy) }
             } else if LicenceProducts.areOnSale {
                 HStack(spacing: 10) {
                     GlassField(placeholder: "Licence key", text: $key).onSubmit { licence.activate(key) }
@@ -148,7 +148,7 @@ struct SettingsView: View {
                 Text("Files, names, dates and places are encrypted on this Mac with AES-256. Your pattern is never stored.")
                 Text("If you lose both the pattern and the recovery words, nobody can open the vault, including us.")
                 Text("Someone who can look closely at this Mac's disk may be able to tell that more than one vault exists. They still can't open them.")
-                Text("Noxium goes online only to check a licence, look for updates, and use iCloud if you turn it on.")
+                Text("NoxiumVault goes online only to check a licence, look for updates, and use iCloud if you turn it on.")
             }
             .font(.system(size: 13)).foregroundStyle(Glass.text).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading).padding(16)

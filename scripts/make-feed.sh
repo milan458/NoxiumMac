@@ -10,7 +10,7 @@ cat > "$FEED" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>Noxium for Mac</title>
+    <title>NoxiumVault for Mac</title>
     <sparkle:bundleIdentifier>com.milansharma.noxium.mac</sparkle:bundleIdentifier>
     <item>
       <title>Version $VERSION</title>

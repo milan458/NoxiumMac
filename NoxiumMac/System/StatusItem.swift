@@ -29,7 +29,7 @@ final class StatusItemController: ObservableObject {
 
         if let button = item.button {
             button.image = NSImage(named: "MenuBarIcon")
-            button.image?.accessibilityDescription = "Noxium"
+            button.image?.accessibilityDescription = "NoxiumVault"
             let drop = StatusDropView(frame: button.bounds)
             drop.autoresizingMask = [.width, .height]
             drop.onClick = { [weak self] in self?.toggle() }
@@ -79,7 +79,7 @@ final class StatusItemController: ObservableObject {
         guard !urls.isEmpty else { return }
         if let library = model.library {
             guard library.importing == nil else {
-                tell("Noxium is still adding files. Try again when it's done.")
+                tell("NoxiumVault is still adding files. Try again when it's done.")
                 return
             }
             openVault()
@@ -172,7 +172,7 @@ private struct MenuPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: status.isOpen ? "lock.open" : "lock").font(.system(size: 14, weight: .medium))
-                Text(status.isOpen ? "Noxium is open" : "Noxium is locked").font(.system(size: 16, weight: .semibold))
+                Text(status.isOpen ? "NoxiumVault is open" : "NoxiumVault is locked").font(.system(size: 16, weight: .semibold))
                 Spacer()
             }
             .foregroundStyle(Glass.text).padding(.horizontal, 10).frame(height: 44)

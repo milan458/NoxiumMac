@@ -238,7 +238,7 @@ final class AppModel: ObservableObject {
         Task {
             defer { isBusy = false }
             do {
-                if try await vaults.hasAny() { stage = .restoreFromCloud } else { message = "There's no Noxium vault in this iCloud account yet." }
+                if try await vaults.hasAny() { stage = .restoreFromCloud } else { message = "There's no NoxiumVault vault in this iCloud account yet." }
             } catch { message = CloudModel.problem(for: error).text }
         }
     }
@@ -343,7 +343,7 @@ final class AppModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "Choose the folder that holds your Noxium Backup"
+        panel.message = "Choose the folder that holds your NoxiumVault Backup"
         panel.prompt = "Open"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         openBackup(at: url)
@@ -409,8 +409,8 @@ final class AppModel: ObservableObject {
         case OriginalError.notARegularFile: return "Only ordinary files can be added, not links."
         case OriginalError.doesNotMatch: return "The encrypted copy didn't match, so it was removed. Your original is untouched."
         case OriginalError.changedSinceCheck: return "The file changed after it was checked, so it was left alone."
-        case BackupError.notABackup: return "There is no Noxium Backup in that folder."
-        case BackupError.madeByNewerVersion: return "That backup was made by a newer version of Noxium."
+        case BackupError.notABackup: return "There is no NoxiumVault Backup in that folder."
+        case BackupError.madeByNewerVersion: return "That backup was made by a newer version of NoxiumVault."
         case BackupError.libraryNotEmpty: return "This Mac already has a vault, so the backup wasn't opened."
         case BackupError.incomplete: return "A file couldn't be copied in full."
         case is VaultCryptoError: return "This file is damaged and can't be opened."

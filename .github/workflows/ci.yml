@@ -56,7 +56,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: dmg
-          path: build/Noxium.dmg
+          path: build/NoxiumVault.dmg
           if-no-files-found: error
 
   publish:
@@ -74,6 +74,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: test-${{ github.run_number }}
         run: |
-          gh release create "$TAG" Noxium.dmg --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+          gh release create "$TAG" NoxiumVault.dmg --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Test build ${{ github.run_number }}" \
             --notes "For testing only. Not signed by Apple, so macOS blocks the first launch: open System Settings, then Privacy & Security, and choose Open Anyway. Touch ID and automatic updates are off in this build. Don't keep your only copy of anything in it."

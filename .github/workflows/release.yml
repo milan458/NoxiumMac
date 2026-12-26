@@ -1,6 +1,6 @@
 name: Release
 
-# Signed and notarised Noxium.dmg. With "publish" on, customers' copies are offered it as an update.
+# Signed and notarised NoxiumVault.dmg. With "publish" on, customers' copies are offered it as an update.
 # Secrets it needs are listed in docs/SIGNING.md.
 on:
   workflow_dispatch:
@@ -69,7 +69,7 @@ jobs:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
           UPDATE_KEY_PATH: ${{ runner.temp }}/update.key
-          UPDATE_URL: https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}/Noxium.dmg
+          UPDATE_URL: https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}/NoxiumVault.dmg
           VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
@@ -78,9 +78,9 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Noxium-${{ inputs.version }}-${{ github.run_number }}
+          name: NoxiumVault-${{ inputs.version }}-${{ github.run_number }}
           path: |
-            build/Noxium.dmg
+            build/NoxiumVault.dmg
             build/appcast.xml
           if-no-files-found: error
 
@@ -90,8 +90,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
-          gh release create "v$VERSION" build/Noxium.dmg build/appcast.xml --target "$GITHUB_SHA" --latest \
-            --title "Noxium $VERSION" --notes "Noxium for Mac $VERSION"
+          gh release create "v$VERSION" build/NoxiumVault.dmg build/appcast.xml --target "$GITHUB_SHA" --latest \
+            --title "NoxiumVault $VERSION" --notes "NoxiumVault for Mac $VERSION"
 
       - name: Clean up
         if: always()

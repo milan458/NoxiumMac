@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Signed, notarised, stapled build/Noxium.app and build/Noxium.dmg.
+# Signed, notarised, stapled build/NoxiumVault.app and build/NoxiumVault.dmg.
 #
 # Needs a "Developer ID Application" identity in the keychain, plus:
 #   PROFILE_PATH    the Developer ID provisioning profile for com.milansharma.noxium.mac
 #   NOTARY_KEY_PATH (.p8), NOTARY_KEY_ID, NOTARY_ISSUER_ID   an App Store Connect API key
 #   UPDATE_KEY_PATH   the private update key (docs/SIGNING.md)
-#   UPDATE_URL        where Noxium.dmg will be downloaded from
+#   UPDATE_URL        where NoxiumVault.dmg will be downloaded from
 # Also writes build/appcast.xml, the signed update feed.
 # Optional: VERSION, BUILD_NUMBER.
 set -euo pipefail
@@ -16,8 +16,8 @@ VERSION="${VERSION:-0.1.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 TEAM="6DJM927Z95"
 BUNDLE_ID="com.milansharma.noxium.mac"
-APP="build/Noxium.app"
-DMG="build/Noxium.dmg"
+APP="build/NoxiumVault.app"
+DMG="build/NoxiumVault.dmg"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 rm -rf build && mkdir -p build
@@ -59,7 +59,7 @@ xcodebuild archive -project Noxium.xcodeproj -scheme Noxium -configuration Relea
     -destination 'generic/platform=macOS' -archivePath "$WORK/Noxium.xcarchive" \
     -derivedDataPath build/derived -onlyUsePackageVersionsFromResolvedFile NOXIUM_UPDATE_KEY="$UPDATE_PUBLIC_KEY" \
     NOXIUM_PROFILE="$PROFILE_NAME" NOXIUM_ENTITLEMENTS="$ENTITLEMENTS" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
-ditto "$WORK/Noxium.xcarchive/Products/Applications/Noxium.app" "$APP"
+ditto "$WORK/Noxium.xcarchive/Products/Applications/NoxiumVault.app" "$APP"
 
 # Xcode signs Sparkle but not the helpers inside it, and Apple won't notarise those. Sign it all again.
 codesign -d --entitlements - --xml "$APP" > "$WORK/entitlements.plist"
@@ -97,14 +97,14 @@ notarize() {
     fi
 }
 
-ditto -c -k --keepParent "$APP" "$WORK/Noxium.zip"
-notarize "$WORK/Noxium.zip"
+ditto -c -k --keepParent "$APP" "$WORK/NoxiumVault.zip"
+notarize "$WORK/NoxiumVault.zip"
 xcrun stapler staple "$APP"
 
 mkdir "$WORK/dmg"
-ditto "$APP" "$WORK/dmg/Noxium.app"
+ditto "$APP" "$WORK/dmg/NoxiumVault.app"
 ln -s /Applications "$WORK/dmg/Applications"
-hdiutil create -volname Noxium -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG"
+hdiutil create -volname NoxiumVault -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG"
 codesign --force --timestamp --sign "Developer ID Application" "$DMG"
 notarize "$DMG"
 xcrun stapler staple "$DMG"

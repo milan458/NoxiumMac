@@ -10,7 +10,7 @@ final class Updater: NSObject, ObservableObject {
     static let shared = Updater()
 
     @Published private(set) var canCheck = false
-    /// An update waits while this is true, so it never restarts Noxium in the middle of adding files.
+    /// An update waits while this is true, so it never restarts NoxiumVault in the middle of adding files.
     var isBusy: () -> Bool = { false }
 
     private var controller: SPUStandardUpdaterController?

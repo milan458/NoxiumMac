@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// "Send to Noxium" on the right-click menu in Finder. The name is in Info.plist.
+    /// "Send to NoxiumVault" on the right-click menu in Finder. The name is in Info.plist.
     @objc func sendToNoxium(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         statusItem?.receive(FileDropView.files(on: pasteboard))
     }

@@ -159,7 +159,7 @@ struct ChooseBackupView: View {
 
     var body: some View {
         SetupPage(title: "Choose where to back up",
-                  detail: "This Mac has the only copy of your vault. Pick a drive or folder and Noxium keeps an encrypted copy there. Another drive is safest."
+                  detail: "This Mac has the only copy of your vault. Pick a drive or folder and NoxiumVault keeps an encrypted copy there. Another drive is safest."
                     + (cloud.isAvailable ? " iCloud keeps one too, and shares the vault with your other Macs." : "")) {
             HStack(spacing: 14) {
                 Image(systemName: "externaldrive").font(.system(size: 22)).foregroundStyle(Glass.text)

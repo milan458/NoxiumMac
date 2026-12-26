@@ -35,7 +35,7 @@ struct RootView: View {
             }
         case .broken(let reason):
             VStack(spacing: 10) {
-                Text("Noxium couldn't open its storage").font(.system(size: 24, weight: .semibold))
+                Text("NoxiumVault couldn't open its storage").font(.system(size: 24, weight: .semibold))
                 Text(reason).foregroundStyle(Glass.quiet)
                 Text("Nothing has been deleted. Restart your Mac and try again.").foregroundStyle(Glass.quiet)
             }

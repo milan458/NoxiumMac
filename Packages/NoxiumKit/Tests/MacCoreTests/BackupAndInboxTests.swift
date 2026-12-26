@@ -86,7 +86,23 @@ struct BackupAndInboxTests {
 
         // The second Mac must not write over the first one's backup.
         try VaultBackup.run(restored, into: drive)
-        #expect(fileNames(drive) == ["Noxium Backup", "Noxium Backup 2"])
+        #expect(fileNames(drive) == ["NoxiumVault Backup", "NoxiumVault Backup 2"])
+    }
+
+    @Test func aBackupFromBeforeTheRenameCarriesOn() throws {
+        let env = try Env()
+        let drive = try drive(env)
+        let manager = try env.manager()
+        let main = try MacVault.create(manager, pattern: env.pattern, role: .main)
+        try VaultBackup.run(manager, into: drive)
+        let old = drive.appendingPathComponent("Noxium Backup")
+        try FileManager.default.moveItem(at: drive.appendingPathComponent("NoxiumVault Backup"), to: old)
+
+        let added = try add(Data("later".utf8), to: main)
+        try VaultBackup.run(manager, into: drive)
+        #expect(fileNames(drive) == ["Noxium Backup"])
+        #expect(fileNames(old.appendingPathComponent("Files")).contains(added.fileRef))
+        _ = try BackupRestore(from: drive, staging: env.root.appendingPathComponent("staging"))
     }
 
     @Test func deletedItemsLeaveTheNextBackup() throws {
@@ -96,7 +112,7 @@ struct BackupAndInboxTests {
         let main = try MacVault.create(manager, pattern: env.pattern, role: .main)
         let gone = try add(Data("gone".utf8), to: main)
         try VaultBackup.run(manager, into: drive)
-        let files = drive.appendingPathComponent("Noxium Backup/Files")
+        let files = drive.appendingPathComponent("NoxiumVault Backup/Files")
         #expect(fileNames(files).contains(gone.fileRef))
         try main.eraseNow([gone.id])
         try VaultBackup.run(manager, into: drive)
@@ -113,7 +129,7 @@ struct BackupAndInboxTests {
         try VaultBackup.run(manager, into: drive)
         let second = try add(Data("second".utf8), to: main)
         // A folder where the new file should go makes the copy fail part-way.
-        let blocker = drive.appendingPathComponent("Noxium Backup/Files/\(second.fileRef)/x")
+        let blocker = drive.appendingPathComponent("NoxiumVault Backup/Files/\(second.fileRef)/x")
         try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: true)
         #expect(throws: (any Error).self) { try VaultBackup.run(manager, into: drive) }
 

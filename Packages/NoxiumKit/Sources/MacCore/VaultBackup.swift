@@ -17,7 +17,9 @@ public enum BackupError: Error, Equatable, Sendable {
 /// the new files first, then swaps in the new database, then removes files nothing refers to. So a
 /// run that stops at any point leaves the previous backup complete.
 public enum VaultBackup {
-    public static let folderName = "Noxium Backup"
+    public static let folderName = "NoxiumVault Backup"
+    /// What the folder was called before the app was renamed. Those backups carry on where they are.
+    static let oldFolderName = "Noxium Backup"
     static let infoName = "backup.json"
     static let format = 1
 
@@ -41,9 +43,17 @@ public enum VaultBackup {
     /// The folder inside `parent` this library backs up to: its own from before, or a new name.
     /// Never a folder holding another library's backup.
     static func folder(in parent: URL, libraryId: String) -> URL {
+        func url(_ name: String, _ number: Int) -> URL {
+            parent.appendingPathComponent(number == 1 ? name : "\(name) \(number)", isDirectory: true)
+        }
         for number in 1... {
-            let url = parent.appendingPathComponent(number == 1 ? folderName : "\(folderName) \(number)", isDirectory: true)
-            if !FileManager.default.fileExists(atPath: url.path) || info(in: url)?.libraryId == libraryId { return url }
+            let old = url(oldFolderName, number)
+            if info(in: old)?.libraryId == libraryId { return old }
+            if !FileManager.default.fileExists(atPath: old.path) { break }
+        }
+        for number in 1... {
+            let new = url(folderName, number)
+            if !FileManager.default.fileExists(atPath: new.path) || info(in: new)?.libraryId == libraryId { return new }
         }
         fatalError("unreachable")
     }
@@ -140,7 +150,7 @@ public final class BackupRestore {
     /// `chosen` may be the backup folder itself or the folder that holds it.
     public init(from chosen: URL, staging: URL) throws {
         let fm = FileManager.default
-        let candidates = [chosen, chosen.appendingPathComponent(VaultBackup.folderName, isDirectory: true)]
+        let candidates = [chosen] + [VaultBackup.folderName, VaultBackup.oldFolderName].map { chosen.appendingPathComponent($0, isDirectory: true) }
         guard let backup = candidates.first(where: { fm.fileExists(atPath: $0.appendingPathComponent(MacVault.databaseName).path) }) else {
             throw BackupError.notABackup
         }

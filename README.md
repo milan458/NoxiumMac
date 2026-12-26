@@ -1,4 +1,4 @@
-# Noxium for Mac
+# NoxiumVault for Mac
 
 An encrypted vault for photos, videos and files, for macOS 14 or later. A pattern opens it.
 

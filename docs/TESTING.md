@@ -4,8 +4,8 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 
 ## Install
 
-- [ ] Download `Noxium.dmg`, open it and drag Noxium to Applications
-- [ ] Open Noxium. macOS says it can't check the app: choose Done
+- [ ] Download `NoxiumVault.dmg`, open it and drag NoxiumVault to Applications
+- [ ] Open NoxiumVault. macOS says it can't check the app: choose Done
 - [ ] System Settings > Privacy & Security > scroll down > Open Anyway. You only do this once
 
 ## First run
@@ -63,10 +63,10 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 
 ## Right-click in Finder
 
-- [ ] Right-click a file and choose Send to Noxium (it may be under Services or Quick Actions)
+- [ ] Right-click a file and choose Send to NoxiumVault (it may be under Services or Quick Actions)
 - [ ] While locked: it says Sealed, the original stays, and the file is in your main vault after unlocking
 - [ ] While open: it's added, and you're asked about moving the original to the Trash
-- [ ] Do it with several files at once, with a folder, and with Noxium not running
+- [ ] Do it with several files at once, with a folder, and with NoxiumVault not running
 
 ## Menu bar
 
@@ -74,7 +74,7 @@ Use a throwaway pattern and **copies** of files. Keep your only copy of nothing 
 - [ ] Unlock: the file is there
 - [ ] Copy some text or a picture and press ⌃⌥V while locked: it's there after unlocking
 - [ ] Drop a file on the icon while the vault is open: it's added
-- [ ] ⌃⌥Space brings Noxium up from another app
+- [ ] ⌃⌥Space brings NoxiumVault up from another app
 
 ## Decoy and emergency patterns
 
@@ -122,4 +122,4 @@ Only in signed builds with iCloud. Use a **separate Apple Account** and a throwa
 ## Not in this build
 
 Touch ID, buying a licence and automatic updates. The free limits apply: 150 photos and files, 10 videos, 1 decoy.
-Finder tags aren't kept. A Live Photo sent while Noxium is locked is added as a separate photo and video.
+Finder tags aren't kept. A Live Photo sent while NoxiumVault is locked is added as a separate photo and video.
